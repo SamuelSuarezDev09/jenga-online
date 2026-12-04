@@ -338,6 +338,7 @@ function grab(hit,e){
   lastEvt=e; autoEnd=false; b.rb.wakeUp();}
 
 canvas.addEventListener('pointerdown',e=>{
+  ensureAudio();
   // un segundo contacto justo encima de un toque pendiente no es un segundo dedo: se ignora
   if(pend&&e.pointerType==='touch'&&Math.hypot(e.clientX-pend.x,e.clientY-pend.y)<40)return;
   canvas.setPointerCapture(e.pointerId);
@@ -496,6 +497,7 @@ function pickSlot(){
   placing.idx=best;
 }
 function beginPlacing(){
+  playPlaced();
   const cands=slotCands(), topY=Math.max(...cands.map(c=>c.sy));
   const n=new THREE.Vector3(); camera.getWorldDirection(n);
   const plane=new THREE.Plane().setFromNormalAndCoplanarPoint(n,active.pos.clone());
@@ -586,6 +588,62 @@ function endTurn(){
   placedT=0;autoEnd=false;active=null;settled=0;turn=(turn+1)%players.length;
   toast('Turno de '+players[turn]);refreshHUD();
 }
+/* sonido: pulsaciones de la torre. Se aceleran y suben de fuerza cuanto más inclinada o cerca de caer está.
+   La pieza que tienes agarrada no cuenta, para que el sonido de sacarla no se confunda con el de la torre. */
+let actx=null, noiseBuf=null, pulsePh=0, pulseLvl=0;
+function ensureAudio(){
+  if(!actx){
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return null;
+    actx=new AC();
+    const len=Math.floor(actx.sampleRate*0.08); noiseBuf=actx.createBuffer(1,len,actx.sampleRate);
+    const d=noiseBuf.getChannelData(0); for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3);
+  }
+  if(actx.state==='suspended')actx.resume();
+  return actx;
+}
+// nivel de torre: 0 quieta, 1 a punto de caer (inclinación de la pieza o velocidad de la torre)
+function towerLevel(){
+  if(placing||state!=='play')return 0;
+  let lvl=0;
+  for(const b of blocks){
+    if(b===active)continue;
+    const tilt=Math.max(0,Math.min(1,(1-b.up)/0.4));   // b.up: 1 recta, 0.6 = se cae
+    const mv=Math.max(0,Math.min(1,(b.vel.length()-0.1)/0.9));
+    lvl=Math.max(lvl,tilt,mv);
+  }
+  return lvl;
+}
+// golpe corto de madera
+function knock(t,g){
+  const src=actx.createBufferSource(); src.buffer=noiseBuf;
+  const bp=actx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=180+120*g; bp.Q.value=2;
+  const gn=actx.createGain(); gn.gain.setValueAtTime(g,t); gn.gain.exponentialRampToValueAtTime(0.0001,t+0.08);
+  src.connect(bp); bp.connect(gn); gn.connect(actx.destination);
+  src.start(t); src.stop(t+0.09);
+}
+function updateSound(dt){
+  if(!actx)return;
+  pulseLvl+=(towerLevel()-pulseLvl)*Math.min(1,dt*4);
+  const lv=pulseLvl;
+  if(lv<0.04){pulsePh=0;return;}
+  const rate=0.8+7*lv*lv;            // pulsaciones por segundo: de 0.8 (leve) a 8 (a punto de caer)
+  const amp=0.08+0.32*lv;            // y más fuertes
+  pulsePh+=dt*rate;
+  if(pulsePh>=1){ pulsePh-=Math.floor(pulsePh); knock(actx.currentTime,amp*(0.85+0.3*Math.random())); }
+}
+// acorde corto al pasar a colocar la pieza
+function playPlaced(){
+  if(!ensureAudio())return;
+  const t=actx.currentTime;
+  [[659.25,0],[987.77,0.09]].forEach(([f,dt0])=>{
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type='sine'; o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t+dt0); g.gain.exponentialRampToValueAtTime(0.2,t+dt0+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dt0+0.5);
+    o.connect(g); g.connect(actx.destination); o.start(t+dt0); o.stop(t+dt0+0.55);
+  });
+}
+
 function checkGame(dt){
   if(state!=='play')return;
   for(const b of blocks){
@@ -855,6 +913,7 @@ function frame(t){
   for(const b of blocks){ if(b!==hover&&!(held&&held.block===b)) b.mesh.material.emissive.setHex(0); }
   if(held)held.block.mesh.material.emissive.setHex(0x4a3210);
   else if(online&&!sim&&net.heldIdx>=0&&blocks[net.heldIdx])blocks[net.heldIdx].mesh.material.emissive.setHex(0x4a3210);
+  updateSound(dt);
   const st=statusText(); if(st!==lastStatus){$('status').textContent=st;lastStatus=st;}
   updateCamera(); renderer.render(scene,camera); requestAnimationFrame(frame);
 }
