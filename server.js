@@ -2,7 +2,9 @@
 /* Servidor de la sala abierta de Jenga. Sin dependencias: solo Node 18+.
    - Sirve la carpeta public/ y habla WebSocket en /ws (protocolo RFC 6455 implementado a mano).
    - Una sola sala. Quien tiene el turno simula la física y manda la torre; el servidor la reenvía
-     a los demás y guarda el estado al final de cada turno. */
+     a los demás y guarda el estado al final de cada turno.
+   - Jugadores: al desconectarse conservan su lugar GRACE_MS; si no vuelven, se quitan de la lista.
+   - Admin: un adminId explícito. Puede empezar la partida y transferir el rol en la convocatoria. */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -13,49 +15,63 @@ const PUB = path.join(__dirname, 'public');
 const STATE_FILE = process.env.STATE_FILE || path.join(__dirname, 'state.json');
 const MAX_PLAYERS = 24;
 const MIN_PLAYERS = +process.env.MIN_PLAYERS || 2;   // conectados necesarios para poder empezar
+const GRACE_MS = 15000;                              // tiempo para volver tras una desconexión
 const BLOCKS = 54;
+const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,15}$/u;   // nombre en la convocatoria: limpio y corto
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
 
 /* ---------- estado de la sala ---------- */
 /* state: 'lobby' (convocatoria, esperando jugadores) | 'play' (partida en curso)
    roster: quienes juegan la partida en curso (los que entran después miran hasta la próxima convocatoria)
-   admin: el primero de la lista que esté conectado; es quien puede empezar la partida */
+   adminId: quien puede empezar la partida y transferir el rol (se guarda en state.json) */
 function fresh() { return { seed: (Math.random() * 2147483647) | 0, state: 'lobby', turnId: null, snapshot: null, loser: null, ver: 1, roster: [], overAt: 0 }; }
 let G = fresh();
-let players = [];                 // { id, name } en orden de llegada
+let players = [];                 // { id, name } en orden de llegada (el primero es el más antiguo)
+let adminId = null;
 const clients = new Map();        // id -> cliente conectado
-let lastNew = 0;
+const graceTimers = new Map();    // id -> temporizador de gracia de un jugador desconectado
+let lastNew = 0, lastSeed = 0;
 
 try {
   const j = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
   if (j && j.game && Array.isArray(j.players)) {
     G = Object.assign(fresh(), j.game);
     players = j.players.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string').slice(0, MAX_PLAYERS);
+    adminId = typeof j.adminId === 'string' ? j.adminId : null;
   }
 } catch (e) { /* primera vez */ }
 
 let saveTimer = null;
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { fs.writeFileSync(STATE_FILE, JSON.stringify({ game: G, players })); } catch (e) {} }, 1500);
+  saveTimer = setTimeout(() => { try { fs.writeFileSync(STATE_FILE, JSON.stringify({ game: G, players, adminId })); } catch (e) {} }, 1500);
 }
 
 const isOnline = id => clients.has(id);
-const adminId = () => { const p = players.find(x => isOnline(x.id)); return p ? p.id : null; };
 const onlineCount = () => players.filter(p => isOnline(p.id)).length;
+const nameOf = id => { const p = players.find(x => x.id === id); return p ? p.name : null; };
+
+/* El admin conserva el rol mientras está conectado o en gracia; si se va de verdad,
+   pasa al conectado más antiguo (el primero de la lista que siga conectado). */
+function ensureAdmin() {
+  const a = players.find(p => p.id === adminId);
+  if (a && (isOnline(a.id) || graceTimers.has(a.id))) return;
+  const first = players.find(p => isOnline(p.id));
+  adminId = first ? first.id : null;
+}
 function toLobby(loser) {
   const v = G.ver + 1, snap = G.snapshot, turn = G.turnId;
   G = fresh(); G.ver = v;
   if (loser) { G.loser = loser; G.snapshot = snap; G.turnId = turn; G.overAt = Date.now(); G.seed = lastSeed; }
 }
-let lastSeed = 0;
-const nameOf = id => { const p = players.find(x => x.id === id); return p ? p.name : null; };
 function roomMsg() {
   return JSON.stringify({ t: 'room', players: players.map(p => ({ id: p.id, name: p.name, online: isOnline(p.id) })),
-    turnId: G.turnId, state: G.state, loser: G.loser, seed: G.seed, snapshot: G.snapshot, ver: G.ver, roster: G.roster, adminId: adminId() });
+    turnId: G.turnId, state: G.state, loser: G.loser, seed: G.seed, snapshot: G.snapshot, ver: G.ver, roster: G.roster, adminId });
 }
-function broadcast() { const m = roomMsg(); for (const c of clients.values()) c.send(m); save(); }
+function broadcast() { ensureAdmin(); const m = roomMsg(); for (const c of clients.values()) c.send(m); save(); }
+function notice(text) { const m = JSON.stringify({ t: 'notice', text }); for (const c of clients.values()) c.send(m); }
+function reply(c, msg) { c.send(JSON.stringify({ t: 'err', msg })); }
 
 function nextOnline(fromId) {
   const n = players.length; if (!n) return null;
@@ -70,6 +86,21 @@ function ensureTurn() {
   if (n) { G.turnId = n; G.ver++; }
   else toLobby(null);                                  // no queda nadie de la partida: se cancela
 }
+
+/* gracia: un jugador desconectado conserva su lugar GRACE_MS; después se quita de la lista */
+function cancelGrace(id) { const t = graceTimers.get(id); if (t) { clearTimeout(t); graceTimers.delete(id); } }
+function startGrace(id) {
+  cancelGrace(id);
+  graceTimers.set(id, setTimeout(() => { graceTimers.delete(id); removePlayer(id); broadcast(); }, GRACE_MS));
+}
+function removePlayer(id) {
+  cancelGrace(id);
+  if (!players.some(p => p.id === id)) return;
+  G.roster = G.roster.filter(x => x !== id);
+  ensureTurn();                                        // si tenía el turno, pasa a otro antes de quitarlo
+  players = players.filter(p => p.id !== id);
+}
+
 const validSnap = a => Array.isArray(a) && a.length === BLOCKS * 7 && a.every(Number.isFinite);
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 16);
 function uniqueName(name, id) {
@@ -99,14 +130,33 @@ function onMessage(c, text) {
     if (!mine || G.state !== 'play') return;
     if (validSnap(m.snap)) G.snapshot = m.snap;
     lastSeed = G.seed; toLobby(nameOf(c.id)); broadcast();
+  } else if (m.t === 'rename') {                       // cambiar el nombre: solo en la convocatoria
+    if (G.state !== 'lobby') return reply(c, 'Solo puedes cambiar el nombre en la convocatoria.');
+    const me = players.find(p => p.id === c.id); if (!me) return;
+    const name = String(m.name || '').trim().replace(/\s+/g, ' ');
+    if (!NAME_RE.test(name)) return reply(c, 'Usa de 1 a 16 letras, números, espacios, puntos o guiones.');
+    if (name === me.name) return;
+    if (players.some(p => p.id !== me.id && p.name.toLowerCase() === name.toLowerCase())) return reply(c, 'Ese nombre ya lo usa alguien.');
+    const old = me.name; me.name = name;
+    c.send(JSON.stringify({ t: 'welcome', id: me.id, name }));
+    notice(`${old} ahora se llama ${name}`);
+    broadcast();
+  } else if (m.t === 'transfer') {                     // el admin pasa el rol a otro conectado
+    if (G.state !== 'lobby' || c.id !== adminId) return;
+    const to = players.find(p => p.id === m.to);
+    if (!to || to.id === c.id) return;
+    if (!isOnline(to.id)) return reply(c, 'Solo puedes pasar el admin a alguien conectado.');
+    adminId = to.id;
+    notice(`${to.name} es ahora el admin`);
+    broadcast();
   } else if (m.t === 'start') {                        // solo el admin, con suficientes jugadores conectados
-    if (G.state !== 'lobby' || c.id !== adminId() || onlineCount() < MIN_PLAYERS) return;
+    if (G.state !== 'lobby' || c.id !== adminId || onlineCount() < MIN_PLAYERS) return;
     if (Date.now() - lastNew < 1500) return; lastNew = Date.now();
     const roster = players.filter(p => isOnline(p.id)).map(p => p.id);
     const v = G.ver + 1; G = fresh(); G.ver = v; G.state = 'play'; G.roster = roster;
     G.turnId = roster[Math.floor(Math.random() * roster.length)]; broadcast();
   } else if (m.t === 'abort') {                        // el admin cancela la partida en curso
-    if (G.state !== 'play' || c.id !== adminId()) return;
+    if (G.state !== 'play' || c.id !== adminId) return;
     toLobby(null); broadcast();
   }
 }
@@ -114,11 +164,16 @@ function onMessage(c, text) {
 function onHello(c, m) {
   let id = typeof m.id === 'string' && /^[\w-]{8,64}$/.test(m.id) ? m.id : null;
   let p = id && players.find(x => x.id === id);
-  const nm = cleanName(m.name);
   if (!p) {
-    id = crypto.randomUUID(); p = { id, name: uniqueName(nm, id) }; players.push(p);
-    if (players.length > MAX_PLAYERS) { const i = players.findIndex(x => !isOnline(x.id) && x.id !== G.turnId); if (i >= 0) players.splice(i, 1); }
-  } else if (nm && nm !== p.name) p.name = uniqueName(nm, p.id);
+    if (players.length >= MAX_PLAYERS) {
+      const i = players.findIndex(x => !isOnline(x.id) && x.id !== G.turnId);   // hace sitio quitando a un ausente
+      if (i < 0) { reply(c, 'La sala está llena (24 jugadores).'); c.close(); return; }
+      removePlayer(players[i].id);
+    }
+    id = crypto.randomUUID(); p = { id, name: uniqueName(cleanName(m.name), id) }; players.push(p);
+  } else {
+    cancelGrace(p.id);                                 // volvió a tiempo: conserva su lugar y su nombre
+  }
   const old = clients.get(p.id); if (old && old !== c) { old.replaced = true; old.close(); }
   c.id = p.id; clients.set(p.id, c);
   c.send(JSON.stringify({ t: 'welcome', id: p.id, name: p.name }));
@@ -143,7 +198,12 @@ function makeClient(socket) {
   let dropped = false;
   function drop() {
     if (dropped) return; dropped = true; c.alive = false; clearInterval(rateTimer);
-    if (c.id && clients.get(c.id) === c) { clients.delete(c.id); ensureTurn(); broadcast(); }
+    if (c.id && clients.get(c.id) === c) {
+      clients.delete(c.id);
+      ensureTurn();                                    // quien tenía el turno lo pierde al instante
+      startGrace(c.id);                                // el resto conserva su lugar 15 s
+      broadcast();
+    }
   }
   function handle(op, fin, payload) {
     if (op === 8) { c.close(); return; }
@@ -195,4 +255,9 @@ server.on('upgrade', (req, socket) => {
   makeClient(socket);
 });
 setInterval(() => { for (const c of clients.values()) c.ping(); }, 20000);   // mantiene viva la conexión tras proxies
+
+/* al arrancar, nadie está conectado: los jugadores guardados tienen su gracia para volver */
+for (const p of players) startGrace(p.id);
+ensureAdmin();
+
 server.listen(PORT, () => console.log('Jenga: sala abierta en http://localhost:' + PORT));

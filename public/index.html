@@ -4,76 +4,170 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jenga online</title>
+<meta name="theme-color" content="#1d140e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='18' width='26' height='9' rx='2' fill='%23e9a94b'/%3E%3Crect x='6' y='7' width='20' height='9' rx='2' fill='%23c98a4c'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&display=swap" rel="stylesheet">
 <style>
 [hidden]{display:none!important}
-:root{--bg:#1b1511;--panel:rgba(30,22,17,.84);--ink:#f3e7d6;--muted:#b9a58d;--accent:#e0a14a;--bad:#e5584a;--ok:#7fc77a;--line:rgba(255,255,255,.1)}
+:root{--bg:#1d140e;--panel:rgba(43,29,19,.88);--ink:#f7ecdb;--muted:#c9b193;--honey:#e9a94b;--honey-hi:#f5c272;--line:rgba(255,226,180,.14);--shadow:0 14px 40px rgba(0,0,0,.45);--display:"Alfa Slab One",Georgia,"Times New Roman",serif;--body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden;-webkit-tap-highlight-color:transparent}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.panel{background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:14px;padding:.6rem .8rem}
 button,select,input{font:inherit;color:var(--ink)}
-button{background:#3a2c20;border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 .8rem;cursor:pointer}
-button:hover:not(:disabled){background:#4b3926}
-button:disabled{opacity:.4;cursor:default}
-button.primary{background:var(--accent);color:#2a1a08;border-color:transparent;font-weight:600}
-button.primary:hover:not(:disabled){background:#efb35c}
+button{background:#4a3020;border:1px solid var(--line);border-radius:12px;min-height:44px;padding:.5rem 1rem;cursor:pointer;box-shadow:0 3px 0 #1f130b;transition:transform .12s,background .2s,box-shadow .2s}
+button:hover:not(:disabled){background:#5a3b27}
+button:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #1f130b}
+button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+button.primary{background:linear-gradient(180deg,var(--honey-hi),var(--honey));color:#2a1606;border-color:transparent;font-weight:700;box-shadow:0 4px 0 #8a5a1c,0 10px 22px rgba(233,169,75,.22)}
+button.primary:hover:not(:disabled){background:linear-gradient(180deg,#ffd58f,var(--honey-hi))}
+button.small{min-height:38px;padding:.35rem .75rem;font-size:.9rem;border-radius:10px}
+button.icon{width:46px;padding:0;font-size:1.1rem}
+button.ghost{background:transparent;border-color:var(--line);box-shadow:none;width:100%;color:var(--muted)}
+button.ghost:hover:not(:disabled){background:rgba(255,226,180,.08)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--honey);outline-offset:2px}
+.panel{background:var(--panel);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.field{background:#1d130c;border:1px solid var(--line);border-radius:12px;min-height:46px;padding:.5rem .8rem;width:100%;font-size:16px;outline:none}
+.field:focus{border-color:var(--honey)}
+.hint{margin:0;font-size:.88rem;color:var(--muted);line-height:1.4}
+
+/* pantalla de inicio y convocatoria */
+#overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:1rem;background:radial-gradient(circle at 50% 35%,rgba(70,46,26,.6),rgba(10,7,4,.9))}
+#overlay[hidden]{display:none}
+.card{width:100%;max-width:400px;display:grid;gap:.85rem;padding:1.3rem 1.2rem 1.2rem;background:linear-gradient(180deg,#3d2919,#2a1b11);border:1px solid rgba(255,226,180,.18);border-radius:20px;box-shadow:var(--shadow);animation:rise .5s cubic-bezier(.2,.8,.2,1) both;max-height:calc(100vh - 2rem);overflow:auto}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes drop{0%{opacity:0;transform:translateY(-38px)}60%{opacity:1}100%{transform:none}}
+@keyframes nudge{0%,100%{transform:translate(0,0)}50%{transform:translate(4px,-2px)}}
+.brand{display:grid;justify-items:center;gap:.35rem;text-align:center}
+.logo{width:112px;height:112px}
+.logo svg{width:100%;height:100%;overflow:visible}
+.logo .blk{animation:drop .7s cubic-bezier(.3,1.25,.55,1) both;animation-delay:calc(var(--d)*90ms)}
+.logo .pull{animation:nudge 3.2s ease-in-out infinite}
+.logo .vein{fill:none;stroke:rgba(80,44,18,.5);stroke-width:.7;stroke-linecap:round}
+.wordmark{display:flex;justify-content:center;gap:.3rem;margin:0}
+.wordmark span{display:grid;place-items:center;width:2.25rem;height:2.5rem;border-radius:7px;font-family:var(--display);font-size:1.7rem;line-height:1;color:#3a2010;background:linear-gradient(180deg,#f3d19a,#cc8f50 62%,#a86c35);box-shadow:inset 0 -3px 0 rgba(90,50,20,.45),0 4px 0 #5e3818,0 10px 16px rgba(0,0,0,.4);animation:drop .65s cubic-bezier(.3,1.3,.55,1) both;animation-delay:calc(var(--i)*80ms + 200ms)}
+.wordmark span:nth-child(odd){transform:rotate(-3deg)}
+.wordmark span:nth-child(even){transform:rotate(2.5deg)}
+.tagline{margin:0;font-size:.74rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.card h2{margin:0;font-size:1.45rem;line-height:1.15;text-align:center;font-family:var(--display);font-weight:400;letter-spacing:.01em}
+.card>p{margin:0;color:var(--muted);text-align:center;line-height:1.45;font-size:.95rem}
+.card .field-label{display:grid;gap:.35rem;font-size:.88rem;color:var(--muted)}
+#names{display:grid;gap:.45rem}
+#names input{font-size:16px}
+#go{width:100%;min-height:50px;font-size:1.05rem}
+.card.lobby .brand{gap:0}
+.card.lobby .logo{width:70px;height:70px}
+.card.lobby .wordmark,.card.lobby .tagline{display:none}
+.card.lobby h2{font-size:1.3rem}
+#lobbyBox{display:grid;gap:.75rem}
+.roster{list-style:none;margin:0;padding:0;display:grid;gap:.4rem;max-height:40vh;overflow:auto}
+.plr{display:flex;align-items:center;gap:.5rem;padding:.5rem .6rem .5rem .75rem;border-radius:12px;background:rgba(20,13,8,.5);border:1px solid var(--line)}
+.plr.is-me{border-color:rgba(233,169,75,.55)}
+.plr.off{opacity:.45}
+.plr-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.plr .star{color:var(--honey)}
+.tag{font-size:.7rem;letter-spacing:.05em;text-transform:uppercase;padding:.15rem .45rem;border-radius:999px;background:rgba(255,226,180,.1);color:var(--muted);white-space:nowrap}
+.tag.admin{background:var(--honey);color:#2a1606;font-weight:700}
+.row{display:flex;gap:.5rem;align-items:stretch}
+.row .field{flex:1;min-width:0}
+.rename{display:grid;gap:.35rem}
+.rename>span{font-size:.85rem;color:var(--muted)}
+
+/* marcador durante la partida */
+#top{position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;max-width:600px;display:flex;flex-direction:column;gap:.4rem;pointer-events:none;z-index:10}
+#players{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem .5rem}
+#players:empty{display:none}
+.chip{padding:.22rem .65rem;border-radius:999px;border:1px solid var(--line);background:rgba(20,13,8,.5);color:var(--muted);font-size:.85rem;white-space:nowrap}
+.chip.on{background:var(--honey);color:#2a1606;border-color:transparent;font-weight:700}
+.chip.off{opacity:.45}
+#status{font-size:.93rem;line-height:1.4;padding:.5rem .75rem}
+#status:empty{display:none}
+
+/* barra inferior y ajustes */
+#bar{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:.45rem;padding:.4rem;z-index:10}
+#settings{position:fixed;left:50%;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 4.2rem);transform:translateX(-50%);width:calc(100% - 20px);max-width:420px;display:grid;gap:.65rem;padding:.8rem .9rem;z-index:10}
+#settings label{display:grid;grid-template-columns:7.5rem 1fr 3rem;align-items:center;gap:.5rem;font-size:.9rem;color:var(--muted)}
+#settings input[type=range]{width:100%;accent-color:var(--honey)}
+#settings #bReset{width:100%}
+
+#toast{position:fixed;left:50%;top:40%;transform:translateX(-50%) translateY(6px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:.6rem 1rem;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:88%;text-align:center;box-shadow:var(--shadow)}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#err{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:2rem;text-align:center}
+#err.show{display:flex}
+@media (max-width:420px){.card{padding:1.05rem .95rem}.wordmark span{width:1.9rem;height:2.15rem;font-size:1.4rem}.logo{width:92px;height:92px}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 
-<style>
-#top{position:fixed;top:10px;left:10px;right:10px;max-width:560px;display:flex;flex-direction:column;gap:.45rem;pointer-events:none}
-#players{display:flex;flex-wrap:wrap;gap:.4rem}
-.chip{padding:.2rem .65rem;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:.9rem}
-.chip.off{opacity:.45}
-#lobbyList{display:flex;flex-wrap:wrap;gap:.4rem}
-button:disabled{cursor:not-allowed}
-.chip.on{background:var(--accent);color:#2a1a08;border-color:transparent;font-weight:600}
-#status{font-size:.95rem;line-height:1.35}
-#bar{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center;width:calc(100% - 20px);max-width:720px}
-#settings{position:fixed;left:50%;bottom:calc(10px + 4.6rem);transform:translateX(-50%);width:calc(100% - 20px);max-width:420px;display:grid;gap:.6rem}
-#settings[hidden]{display:none}
-#settings label{display:grid;grid-template-columns:7.5rem 1fr 3rem;align-items:center;gap:.5rem;font-size:.9rem;color:var(--muted)}
-#settings input[type=range]{width:100%}
-#toast{position:fixed;left:50%;top:38%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.6rem 1rem;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
-#toast.show{opacity:1}
-#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,10,7,.6);padding:1rem}
-#overlay[hidden]{display:none}
-.card{width:100%;max-width:380px;display:grid;gap:.8rem}
-.card h1{margin:0;font-size:1.7rem}
-.card p{margin:0;color:var(--muted)}
-.card input,.card select{background:#2a2018;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;width:100%}
-#names{display:grid;gap:.4rem}
-#err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:2rem;text-align:center}
-</style>
-<div id="top"><div id="players" class="panel" style="padding:.4rem .5rem"></div><div id="status" class="panel"></div></div>
+<div id="top"><div id="players" class="panel"></div><div id="status" class="panel"></div></div>
 <div id="settings" class="panel" hidden>
-  <label>Fricción <input id="sFric" type="range" min="0.05" max="0.8" step="0.01" value="0.4"><span id="vFric">0.40</span></label>
+  <label>Fricción <input id="sFric" type="range" min="0.05" max="0.8" step="0.01" value="0.2"><span id="vFric">0.20</span></label>
   <label>Fuerza de agarre <input id="sForce" type="range" min="5" max="45" step="1" value="14"><span id="vForce">14</span></label>
   <label>Pulso (dificultad) <input id="sDiff" type="range" min="0" max="1" step="0.05" value="0.6"><span id="vDiff">0.60</span></label>
   <button id="bReset">Reiniciar partida</button>
 </div>
 <div id="bar" class="panel">
-  <button id="bEnd" disabled>Terminar turno</button>
-  <button id="bCamL" aria-label="Girar cámara a la izquierda">◀</button>
-  <button id="bCamR" aria-label="Girar cámara a la derecha">▶</button>
-  <button id="bSet" aria-label="Ajustes">⚙</button>
+  <button class="icon" id="bCamL" aria-label="Girar cámara a la izquierda">◀</button>
+  <button class="icon" id="bCamR" aria-label="Girar cámara a la derecha">▶</button>
+  <button class="icon" id="bSet" aria-label="Ajustes" hidden>⚙</button>
 </div>
-<div id="toast"></div>
-<div id="overlay"><div class="panel card">
-  <h1 id="ovTitle">Jenga</h1>
-  <p id="ovMsg">Conectando con la sala…</p>
-  <div id="lobbyList"></div>
-  <label id="npLabel">Jugadores <select id="np"><option>2</option><option>3</option><option>4</option></select></label>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="overlay"><div class="card" id="card">
+  <header class="brand">
+    <div id="logo" class="logo" aria-hidden="true"></div>
+    <h1 class="wordmark" aria-label="Jenga"><span style="--i:0">J</span><span style="--i:1">E</span><span style="--i:2">N</span><span style="--i:3">G</span><span style="--i:4">A</span></h1>
+    <p class="tagline">Sala abierta · torre de madera</p>
+  </header>
+  <h2 id="ovTitle"></h2>
+  <p id="ovMsg"></p>
+  <div id="lobbyBox">
+    <ul id="lobbyList" class="roster"></ul>
+    <div class="rename">
+      <span>Tu nombre en la sala</span>
+      <div class="row"><input id="rnInput" class="field" maxlength="16" autocomplete="off" aria-label="Tu nombre"><button id="rnBtn" class="small">Guardar</button></div>
+    </div>
+  </div>
+  <label id="npLabel" class="field-label">Jugadores <select id="np" class="field"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
   <div id="names"></div>
   <button id="go" class="primary">Empezar</button>
+  <button id="goLocal" class="ghost" hidden>Jugar solo en este dispositivo</button>
 </div></div>
 <div id="err" class="panel"><div>No se pudo cargar el motor 3D o el de física (Rapier) desde internet. Revisa la conexión y recarga la página.</div></div>
 
 <script type="module">
 const $=id=>document.getElementById(id);
+/* logo propio: torre de bloques de madera en perspectiva, con uno que sale hacia el frente */
+function buildLogo(){
+  const S=22, H=0.62, blocks=[], pts=[];
+  const P=(x,y,z)=>[(x-z)*0.866*S,(x+z)*0.5*S-y*S];
+  const add=(x0,x1,y0,y1,z0,z1,pull)=>blocks.push({x0,x1,y0,y1,z0,z1,pull:!!pull,k:(x0+x1+z0+z1)/2});
+  for(let l=0;l<4;l++)for(let i=-1;i<=1;i++){
+    const y0=l*H,y1=y0+H*0.96;
+    if(l===2&&i===1)add(-1.5,1.5,y0,y1,3.2,4.2,true);     // este bloque sale hacia el frente
+    else if(l%2===0)add(-1.5,1.5,y0,y1,i-0.5,i+0.5);     // niveles pares: a lo largo de X
+    else add(i-0.5,i+0.5,y0,y1,-1.5,1.5);                // niveles impares: a lo largo de Z
+  }
+  blocks.sort((a,b)=>a.k-b.k||a.y0-b.y0);
+  const f=p=>p[0].toFixed(1)+' '+p[1].toFixed(1);
+  const poly=q=>{pts.push(...q);return 'M'+q.map(f).join('L')+'Z';};
+  let body='';
+  blocks.forEach((b,n)=>{
+    const {x0,x1,y0,y1,z0,z1}=b;
+    const top=poly([P(x0,y1,z0),P(x1,y1,z0),P(x1,y1,z1),P(x0,y1,z1)]);
+    const right=poly([P(x1,y0,z0),P(x1,y0,z1),P(x1,y1,z1),P(x1,y1,z0)]);
+    const front=poly([P(x0,y0,z1),P(x1,y0,z1),P(x1,y1,z1),P(x0,y1,z1)]);
+    let veins='';
+    for(const t of [0.3,0.66]){const yy=y0+(y1-y0)*t;veins+=`<path class="vein" d="M${f(P(x0+0.25,yy,z1))}Q${f(P((x0+x1)/2,yy+0.06,z1))} ${f(P(x1-0.25,yy,z1))}"/>`;}
+    body+=`<g class="blk${b.pull?' pull':''}" style="--d:${n}"><path d="${top}" fill="url(#lgTop)"/><path d="${right}" fill="url(#lgSide)"/><path d="${front}" fill="url(#lgFront)"/>${veins}</g>`;
+  });
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),pad=6;
+  const bx=Math.min(...xs)-pad,by=Math.min(...ys)-pad,bw=Math.max(...xs)-bx+pad,bh=Math.max(...ys)-by+pad;
+  $('logo').innerHTML=`<svg viewBox="${bx.toFixed(1)} ${by.toFixed(1)} ${bw.toFixed(1)} ${bh.toFixed(1)}"><defs><linearGradient id="lgTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe3b4"/><stop offset="1" stop-color="#e0a862"/></linearGradient><linearGradient id="lgFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0a35e"/><stop offset="1" stop-color="#b56f36"/></linearGradient><linearGradient id="lgSide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9c5a2b"/><stop offset="1" stop-color="#6e3d1d"/></linearGradient></defs><g stroke="#3b2110" stroke-width="0.9" stroke-linejoin="round">${body}</g></svg>`;
+}
+buildLogo();
 let THREE,RAPIER;
 try{
   const [T,R]=await Promise.all([
@@ -81,11 +175,11 @@ try{
     import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.12.0/rapier.es.js')
   ]);
   THREE=T; RAPIER=R.default||R; await RAPIER.init();
-}catch(e){ console.error(e); $('err').style.display='flex'; throw e; }
+}catch(e){ console.error(e); $('err').classList.add('show'); throw e; }
 
 /* ---------- constantes y parámetros ajustables ---------- */
 const LEN=3, WID=1, HGT=0.6, LEVELS=18, GAP=0.002, G=30, DT=1/120;
-const params={friction:0.4, force:14, diff:0.6};
+const params={friction:0.2, force:14, diff:0.6};
 const K=300, C=30, KR=90, CR=22;
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 let rng=Math.random;                        // con semilla compartida, todos construyen los mismos bloques           // resorte lineal y de orientación del agarre (masa de cada bloque = 1)
@@ -148,13 +242,13 @@ function makeBlock(level,i){
   const col=world.createCollider(RAPIER.ColliderDesc.cuboid(hx,hy,hz).setFriction(params.friction*fmul).setRestitution(0).setDensity(1/(8*hx*hy*hz)),rb);
   const m=new THREE.MeshStandardMaterial({map:wood,roughness:0.75,color:new THREE.Color().setHSL(0.09+rng()*0.02,0.45+rng()*0.1,0.62+rng()*0.12)});
   const mesh=new THREE.Mesh(geo,m); mesh.scale.set(lf,hf,wf); mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
-  const b={rb,col,mesh,fmul,base:level===0,mid:i===1,pos:new THREE.Vector3(),q:new THREE.Quaternion(),vel:new THREE.Vector3(),ang:new THREE.Vector3(),up:1,start:null};
+  const b={rb,col,mesh,fmul,base:level===0,mid:i===1,pos:new THREE.Vector3(),q:new THREE.Quaternion(),vel:new THREE.Vector3(),ang:new THREE.Vector3(),up:1,start:null,slot:level*3+i};
   mesh.userData.block=b; blocks.push(b); refresh(b); return b;
 }
 function buildTower(seed){
   rng=seed==null?Math.random:mulberry32(seed);
   for(const b of blocks){world.removeRigidBody(b.rb);scene.remove(b.mesh);b.mesh.material.dispose();}
-  blocks.length=0; damped=false;
+  blocks.length=0;
   for(let l=0;l<LEVELS;l++)for(let i=0;i<3;i++)makeBlock(l,i);
   syncMeshes();
 }
@@ -164,17 +258,12 @@ function presettle(){
   for(const b of blocks){b.rb.setLinearDamping(0.05);b.rb.setAngularDamping(0.4);b.rb.setLinvel({x:0,y:0,z:0},true);b.rb.setAngvel({x:0,y:0,z:0},true);refresh(b);}
   syncMeshes();
 }
-let damped=false;
-function setDamp(on){
-  if(on===damped)return; damped=on;
-  for(const b of blocks){b.rb.setLinearDamping(on?3:0.05);b.rb.setAngularDamping(on?5:0.4);}
-}
 function syncMeshes(){for(const b of blocks){b.mesh.position.copy(b.pos);b.mesh.quaternion.copy(b.q);}}
 
 /* ---------- juego ---------- */
-let players=['Jugador 1','Jugador 2'], turn=0, state='setup';
+let players=[], turn=0, state='setup';
 let online=false, ovPhase=null, localDecided=false;
-let active=null, held=null, settled=0, hover=null, autoEnd=false, waiting=false, waitT=0, endT=0, lastEvt=null;
+let active=null, held=null, settled=0, hover=null, autoEnd=false, endT=0, lastEvt=null;
 const lvlOf=b=>Math.round((b.pos.y-HGT/2)/HGT);
 const inTowerZone=b=>b.pos.y>0.2&&Math.abs(b.pos.x)<2.8&&Math.abs(b.pos.z)<2.8;
 const bbox=new THREE.Box3();
@@ -186,7 +275,7 @@ function canGrab(b){
   if(online&&net.room&&net.room.state==='lobby') return 'La partida aún no empieza.';
   if(online&&!simulating()) return 'No es tu turno.';
   if(state!=='play') return 'La partida no está en curso.';
-  if(b===active) return true;
+  if(b===active) return active.parked?'Ese bloque ya está fuera: espera a que se coloque arriba.':true;
   if(active&&active.start&&active.pos.distanceTo(active.start)>1.8) return 'Ya sacaste un bloque: espera a que se coloque arriba.';
   if(!inTowerZone(b)) return 'Ese bloque ya no está en la torre.';
   const tower=blocks.filter(x=>x!==active&&inTowerZone(x));
@@ -203,8 +292,9 @@ function setNdc(e){const r=canvas.getBoundingClientRect();ndc.set(((e.clientX-r.
 function pick(e){setNdc(e);ray.setFromCamera(ndc,camera);const h=ray.intersectObjects(blocks.map(b=>b.mesh),false);return h[0]||null;}
 const pointers=new Map(); let mode=null, pinchPrev=0;
 
+const PULL_FRIC=0.35;   // fricción de la pieza que se saca mientras sigue dentro de la torre (1 = normal)
 function dropHold(){
-  if(held){held.block.rb.resetForces(true);held.block.rb.resetTorques(true);held=null;}
+  if(held){held.block.rb.resetForces(true);held.block.rb.resetTorques(true);held.block.col.setCollisionGroups(0xffffffff);held.block.col.setFriction(params.friction*held.block.fmul);held=null;}
   mode=null;
 }
 /* Agarre libre: el bloque sigue al cursor en un plano paralelo a la pantalla (sube/baja y avanza/retrocede). */
@@ -221,8 +311,8 @@ function updateTarget(e){
   } else if(!held.locked&&!held.mid&&ray.ray.intersectPlane(held.plane,hit)){
     const d=hit.sub(held.g0), L=LEN+4;
     d.set(Math.max(-L,Math.min(L,d.x)),Math.max(-L,Math.min(L,d.y)),Math.max(-L,Math.min(L,d.z)));
-    d.y=Math.min(0.05,Math.max(d.y*0.3,0.35-held.center0.y));
-    held.d.copy(d);
+    // una pieza de la torre solo se desliza hacia afuera en el eje horizontal que le toca (nunca sube ni baja)
+    const alongX=Math.abs(held.q0.y)<0.5; held.d.set(alongX?0:d.x,0,alongX?d.z:0);
   }
 }
 function grab(hit,e){
@@ -243,13 +333,13 @@ function grab(hit,e){
   held={block:b,plane,g0,mid,blocked:false,d:new THREE.Vector3(),dPrev:new THREE.Vector3(),speed:0,center0:b.pos.clone(),q0:b.q.clone(),
     effort:0,age:0,anchor0:hit.point.clone(),anchorLocal:hit.point.clone().sub(b.pos).applyQuaternion(b.q.clone().invert()),ph:[Math.random()*6.28,Math.random()*6.28,Math.random()*6.28,Math.random()*6.28]};
 
-  lastEvt=e; autoEnd=false; waiting=false; b.rb.wakeUp();
-}
+  lastEvt=e; autoEnd=false; b.rb.wakeUp();}
 
 canvas.addEventListener('pointerdown',e=>{
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pointers.size===2){dropHold();mode='pinch';const [a,b]=[...pointers.values()];pinchPrev=Math.hypot(a.x-b.x,a.y-b.y);return;}
+  if(active&&active.parked){mode='place';return;}
   const hit=pick(e);
   if(hit){
     const ok=canGrab(hit.object.userData.block);
@@ -271,11 +361,13 @@ canvas.addEventListener('pointermove',e=>{
   if(mode==='pinch'&&pointers.size===2){const [a,b]=[...pointers.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinchPrev)cam.r=Math.max(12,Math.min(40,cam.r*pinchPrev/d));pinchPrev=d;}
   else if(mode==='orbit'){cam.az-=dx*0.007;cam.pol=Math.max(0.3,Math.min(1.5,cam.pol-dy*0.006));}
   else if(mode==='drag'&&held){updateTarget(e);}
+  else if(mode==='place'){aimAt(e);}
 });
 function endPointer(e){
   pointers.delete(e.pointerId);
   if(pointers.size===0){
-    if(held&&held.locked)mode=null; else dropHold();
+    if(placing){mode=null;commitPlacing();}
+    else if(held&&held.locked)mode=null; else dropHold();
   }
   else if(pointers.size<2&&mode==='pinch'){mode=null;}
 }
@@ -286,8 +378,14 @@ addEventListener('keydown',e=>{
   if(e.key==='ArrowLeft')cam.az+=0.25; else if(e.key==='ArrowRight')cam.az-=0.25;
 });
 $('bCamL').onclick=()=>cam.az+=0.4; $('bCamR').onclick=()=>cam.az-=0.4;
+function sendRename(){
+  const v=$('rnInput').value.trim().replace(/\s+/g,' ');
+  if(!v){toast('Escribe un nombre');return;}
+  if(v===net.me.name){toast('Ese ya es tu nombre');return;}
+  send({t:'rename',name:v});
+}
+$('rnBtn').onclick=sendRename; $('rnInput').onkeydown=e=>{if(e.key==='Enter')sendRename();};
 $('bSet').onclick=()=>{$('settings').hidden=!$('settings').hidden;};
-$('bEnd').onclick=endTurn;
 $('sFric').oninput=e=>{params.friction=+e.target.value;for(const b of blocks)b.col.setFriction(params.friction*b.fmul);$('vFric').textContent=params.friction.toFixed(2);};
 $('sDiff').oninput=e=>{params.diff=+e.target.value;$('vDiff').textContent=params.diff.toFixed(2);};
 $('sForce').oninput=e=>{params.force=+e.target.value;$('vForce').textContent=e.target.value;};
@@ -314,13 +412,19 @@ function applyHold(){
   const tr=new THREE.Vector3(A*(Math.sin(T*9.1+ph[0])+0.6*Math.sin(T*17.3+ph[1])),0.4*A*Math.sin(T*11+ph[2]),A*(Math.sin(T*8.3+ph[3])+0.6*Math.sin(T*15.7+ph[0])));
   const a0=held.anchor0, d=held.d;
   const F=new THREE.Vector3(a0.x+d.x+tr.x-ap.x,a0.y+d.y+tr.y-ap.y,a0.z+d.z+tr.z-ap.z).multiplyScalar(K).sub(va.multiplyScalar(C*(1-0.35*params.diff)));
+  // dentro de la torre el agarre no empuja en vertical (no sube ni baja la torre) y la pieza roza menos a sus vecinas
+  const inT=!held.locked&&!isOut(held.block);
+  if(inT)F.y=0;
+  const fr=params.friction*held.block.fmul*(inT?PULL_FRIC:1);
+  if(held.fr!==fr){held.block.col.setFriction(fr);held.fr=fr;}
   const fm=params.force*G; held.effort=held.effort*0.9+0.1*Math.min(1,F.length()/fm); if(F.length()>fm)F.setLength(fm);
   const kr=KR*(1-0.65*params.diff);
   const qe=held.q0.clone().multiply(q.clone().invert()), s=qe.w<0?-1:1;
   const tau=new THREE.Vector3(qe.x*s,qe.y*s,qe.z*s).multiplyScalar(2*kr).sub(new THREE.Vector3(w.x,w.y,w.z).multiplyScalar(CR*0.8));
   if(tau.length()>200)tau.setLength(200);
   rb.resetForces(true); rb.resetTorques(true);
-  rb.addForceAtPoint({x:F.x,y:F.y,z:F.z},{x:ap.x,y:ap.y,z:ap.z},true); rb.addTorque({x:tau.x,y:tau.y,z:tau.z},true);
+  // el empuje va al centro de la pieza: así no la gira ni la levanta por el borde donde tocaste
+  rb.addForceAtPoint({x:F.x,y:F.y,z:F.z},{x:t.x,y:t.y,z:t.z},true); rb.addTorque({x:tau.x,y:tau.y,z:tau.z},true);
 }
 
 /* turnos y reglas */
@@ -329,41 +433,147 @@ function onTop(b){
   let m=0; for(const x of blocks){if(x!==b&&inTowerZone(x))m=Math.max(m,x.pos.y);}
   return b.pos.y>m-0.15;
 }
-let placedT=0;
-function autoPlace(){
-  if(!active)return;
-  dropHold();
-  const others=blocks.filter(x=>x!==active&&inTowerZone(x));
-  let top=0; for(const x of others) top=Math.max(top,lvlOf(x));
-  const row=others.filter(x=>lvlOf(x)===top);
-  const full=row.length>=3;
-  let level=full?top+1:top, alongX=level%2===0;
-  // centro real de la torre (los bloques pueden haberse movido un poco al sacar uno)
-  const ref=others.filter(x=>lvlOf(x)===(full?top:top-1));
-  const cx=ref.length?ref.reduce((a,x)=>a+x.pos.x,0)/ref.length:0, cz=ref.length?ref.reduce((a,x)=>a+x.pos.z,0)/ref.length:0;
-  const used=full?[]:row.map(x=>(alongX?x.pos.z-cz:x.pos.x-cx));
-  let off=[0,-1,1].find(o=>!used.some(u=>Math.abs(u-o*WID)<0.5)); if(off===undefined)off=0;
-  // altura: justo encima de lo más alto que haya en esa zona, para que nunca se meta dentro de otro bloque
-  const below=others.filter(x=>Math.abs(x.pos.x-(alongX?cx:cx+off*WID))<2.2&&Math.abs(x.pos.z-(alongX?cz+off*WID:cz))<2.2);
-  let topY=0; for(const x of below) topY=Math.max(topY,x.pos.y+(lvlOf(x)<level?HGT:0));
-  const y=Math.max(HGT/2+level*HGT, topY-(full?0:0))+0.05;
-  const rb=active.rb;
-  rb.setTranslation({x:alongX?cx:cx+off*WID,y:y,z:alongX?cz+off*WID:cz},true);
-  rb.setRotation(alongX?{x:0,y:0,z:0,w:1}:{x:0,y:Math.SQRT1_2,z:0,w:Math.SQRT1_2},true);
+/* colocación (opción 1: arrastrar y soltar). Al sacar la pieza del todo, queda sobre la torre siguiendo el cursor y la
+   cámara mira desde arriba. Al soltarla, se desliza a la casilla marcada más cercana. Casillas válidas: las libres de la
+   fila más alta o, si esa fila está llena, el centro de la siguiente. Si no se suelta en PLACE_MAX segundos sin moverla,
+   se usa la casilla marcada. */
+const PLACE_MAX=8;
+let placing=null, camSaved=null, placedT=0;
+const ghosts=[];   // un contorno por casilla posible (la fila más alta tiene como máximo 3)
+for(let k=0;k<3;k++){
+  const g=new THREE.Mesh(new THREE.BoxGeometry(LEN,HGT-GAP,WID-0.01),new THREE.MeshBasicMaterial({color:0xffc857,transparent:true,opacity:0.22,depthWrite:false}));
+  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(g.geometry),new THREE.LineBasicMaterial({color:0xffc857})));
+  g.visible=false; g.userData.k=k; scene.add(g); ghosts.push(g);
+}
+// casilla (nivel L, posición i) con su pose: orientación, centro y altura (si hay una pieza debajo, encima de ella)
+function poseOf(L,i){
+  // la casilla sigue la torre real (puede estar desplazada o inclinada), no la posición ideal
+  const alongX=L%2===0, off=(i-1)*WID;
+  const others=blocks.filter(x=>x!==active&&inTowerZone(x)&&x.slot!=null);
+  const row=others.filter(x=>Math.floor(x.slot/3)===L);
+  const below=others.filter(x=>Math.floor(x.slot/3)===L-1);
+  let cx=0,cz=0,y=HGT/2+L*HGT;
+  if(row.length){
+    // centro de la fila: promedio de sus piezas, descontando el desfase de cada una dentro de la fila
+    for(const x of row){const o=((x.slot%3)-1)*WID; if(alongX){cz+=x.pos.z-o;cx+=x.pos.x;} else {cx+=x.pos.x-o;cz+=x.pos.z;}}
+    cx/=row.length; cz/=row.length;
+    y=row.reduce((t,x)=>t+x.pos.y,0)/row.length;
+  } else if(below.length){
+    cx=below.reduce((t,x)=>t+x.pos.x,0)/below.length; cz=below.reduce((t,x)=>t+x.pos.z,0)/below.length;
+    y=Math.max(...below.map(x=>x.pos.y))+HGT;
+  }
+  const sx=alongX?cx:cx+off, sz=alongX?cz+off:cz;
+  return {L,i,slot:L*3+i,alongX,sx,sy:y+0.05,sz};
+}
+function slotCands(){
+  const others=blocks.filter(x=>x!==active&&inTowerZone(x)&&x.slot!=null);
+  let T=0; for(const x of others) T=Math.max(T,Math.floor(x.slot/3));
+  const takenIn=(R,k)=>others.some(x=>x.slot===R*3+k);
+  // la fila más alta; si está llena, la siguiente, con sus tres casillas disponibles
+  const R=[0,1,2].every(k=>takenIn(T,k))?T+1:T;
+  return [0,1,2].filter(k=>!takenIn(R,k)).map(i=>poseOf(R,i));
+}
+// la torre queda inmóvil mientras se coloca la pieza de arriba
+function freezeTower(on){
+  for(const b of blocks){ if(b===active)continue; b.rb.setBodyType(on?RAPIER.RigidBodyType.Fixed:RAPIER.RigidBodyType.Dynamic,true); }
+}
+function clearPlacing(){ placing=null; for(const g of ghosts)g.visible=false; }
+const CLAMP=LEN+1.5;
+function clampAim(v){ v.x=Math.max(-CLAMP,Math.min(CLAMP,v.x)); v.z=Math.max(-CLAMP,Math.min(CLAMP,v.z)); v.y=Math.max(placing.topY+0.3,Math.min(placing.topY+8,v.y)); return v; }
+function pickSlot(){
+  let best=0,bd=Infinity;
+  placing.cands.forEach((c,k)=>{const d=(c.sx-placing.aim.x)**2+(c.sz-placing.aim.z)**2; if(d<bd){bd=d;best=k;}});
+  placing.idx=best;
+}
+function beginPlacing(){
+  const cands=slotCands(), topY=Math.max(...cands.map(c=>c.sy));
+  const n=new THREE.Vector3(); camera.getWorldDirection(n);
+  const plane=new THREE.Plane().setFromNormalAndCoplanarPoint(n,active.pos.clone());
+  placing={cands,idx:0,topY,plane,off:new THREE.Vector3(),aim:null,t:0};
+  placing.aim=clampAim(active.pos.clone());
+  // el punto donde tomaste la pieza se mantiene bajo el cursor
+  if(lastEvt){ setNdc(lastEvt); ray.setFromCamera(ndc,camera); const h=new THREE.Vector3(); if(ray.ray.intersectPlane(plane,h)) placing.off.copy(active.pos).sub(h); }
+  cands.forEach((c,k)=>{const g=ghosts[k]; g.position.set(c.sx,c.sy,c.sz); g.rotation.set(0,c.alongX?0:Math.PI/2,0); g.visible=true;});
+  camSaved=camSaved||{pol:cam.pol,ty:cam.target.y};
+  freezeTower(true);
+  pickSlot();
+}
+function aimAt(e){
+  if(!placing)return;
+  setNdc(e); ray.setFromCamera(ndc,camera); const h=new THREE.Vector3();
+  if(!ray.ray.intersectPlane(placing.plane,h))return;
+  placing.aim=clampAim(h.add(placing.off)); placing.t=0;   // el tiempo límite cuenta desde que dejas de mover
+  pickSlot();
+}
+function updatePlacing(dt){
+  const k=Math.min(1,dt*4);
+  if(!placing&&active&&active.parked&&!active.glide){   // la pieza espera quieta hasta que la torre se quede quieta
+    active.rb.setLinvel({x:0,y:0,z:0},true); active.rb.setAngvel({x:0,y:0,z:0},true);
+    if(settled>1.0)beginPlacing();
+  }
+  if(!placing){   // al terminar, la cámara vuelve a su vista normal
+    if(camSaved){
+      cam.pol+=(camSaved.pol-cam.pol)*k; cam.target.y+=(camSaved.ty-cam.target.y)*k;
+      if(Math.abs(cam.pol-camSaved.pol)<0.005&&Math.abs(cam.target.y-camSaved.ty)<0.01)camSaved=null;
+    }
+    return;
+  }
+  const b=active;
+  if(!b||!b.parked){clearPlacing();return;}
+  placing.t+=dt;
+  cam.pol+=(0.42-cam.pol)*k; cam.target.y+=(placing.topY*0.6-cam.target.y)*k;
+  const c=placing.cands[placing.idx], a=placing.aim, rb=b.rb, t=rb.translation(), kk=Math.min(1,dt*14);
+  const tq=c.alongX?new THREE.Quaternion():new THREE.Quaternion(0,Math.SQRT1_2,0,Math.SQRT1_2), rc=rb.rotation();
+  const q=new THREE.Quaternion(rc.x,rc.y,rc.z,rc.w).slerp(tq,kk);
+  rb.setTranslation({x:t.x+(a.x-t.x)*kk,y:t.y+(a.y-t.y)*kk,z:t.z+(a.z-t.z)*kk},true);
+  rb.setRotation({x:q.x,y:q.y,z:q.z,w:q.w},true);
   rb.setLinvel({x:0,y:0,z:0},true); rb.setAngvel({x:0,y:0,z:0},true);
-  rb.setGravityScale(0.2,true); placedT=0.9;   // cae despacio para no golpear la torre
-  refresh(active); settled=0; autoEnd=true;
+  placing.cands.forEach((_,j)=>{ghosts[j].material.opacity=j===placing.idx?0.45:0.18;});
+  if(placing.t>PLACE_MAX)commitPlacing();
+}
+function commitPlacing(){
+  if(!placing)return;
+  const c=placing.cands[placing.idx], b=active;
+  clearPlacing();
+  if(!b)return;
+  const rb=b.rb, p0=rb.translation(), r0=rb.rotation(), r1=c.alongX?{x:0,y:0,z:0,w:1}:{x:0,y:Math.SQRT1_2,z:0,w:Math.SQRT1_2};
+  b.slot=c.slot;
+  b.glide={p0:new THREE.Vector3(p0.x,p0.y,p0.z),q0:new THREE.Quaternion(r0.x,r0.y,r0.z,r0.w),
+    p1:new THREE.Vector3(c.sx,c.sy,c.sz),q1:new THREE.Quaternion(r1.x,r1.y,r1.z,r1.w),t:0,dur:0.45};
+  rb.setLinvel({x:0,y:0,z:0},true); rb.setAngvel({x:0,y:0,z:0},true);
+  b.parked=false; settled=0; autoEnd=true;
+  refresh(b);
+}
+// avanza el deslizamiento hasta la casilla: primero sobre la torre a la altura de vuelo y al final baja
+function stepGlide(dt){
+  const b=active; if(!b||!b.glide)return;
+  const g=b.glide; g.t+=dt; const k=Math.min(1,g.t/g.dur), e=k*k*(3-2*k), u=Math.max(0,(k-0.4)/0.6), ey=u*u*(3-2*u);
+  const p=new THREE.Vector3(g.p0.x+(g.p1.x-g.p0.x)*e,g.p0.y+(g.p1.y-g.p0.y)*ey,g.p0.z+(g.p1.z-g.p0.z)*e), q=g.q0.clone().slerp(g.q1,e);
+  b.rb.setTranslation({x:p.x,y:p.y,z:p.z},true); b.rb.setRotation({x:q.x,y:q.y,z:q.z,w:q.w},true);
+  b.rb.setLinvel({x:0,y:0,z:0},true); b.rb.setAngvel({x:0,y:0,z:0},true);
+  if(k>=1){ b.glide=null; b.col.setCollisionGroups(0xffffffff); b.rb.setGravityScale(0.2,true); placedT=0.9; freezeTower(false); }
+}
+
+/* bloque totalmente afuera: se suelta del agarre y pasa a modo colocación (flota sin gravedad, sin chocar con la torre,
+   siguiendo el cursor hasta que lo sueltes sobre una casilla) */
+function park(){
+  dropHold();
+  if(!active)return;
+  active.parked=true; active.slot=null; active.rb.setGravityScale(0,true);
+  active.rb.setLinvel({x:0,y:0,z:0},true); active.rb.setAngvel({x:0,y:0,z:0},true);
+  active.col.setCollisionGroups(0);
+  settled=0; mode='place';   // empieza a colocarse cuando la torre se quede quieta (ver updatePlacing)
 }
 function endTurn(){
   if(online){
     if(!simulating())return;
     send({t:'end',snap:takeSnapshot()}); net.ending=true;
     if(active)active.rb.setGravityScale(1,true);
-    dropHold();active=null;autoEnd=false;waiting=false;placedT=0;settled=0;
+    dropHold();clearPlacing();active=null;autoEnd=false;placedT=0;settled=0;
     return;
   }
   if(active)active.rb.setGravityScale(1,true);
-  placedT=0;autoEnd=false;waiting=false;active=null;settled=0;turn=(turn+1)%players.length;
+  placedT=0;autoEnd=false;active=null;settled=0;turn=(turn+1)%players.length;
   toast('Turno de '+players[turn]);refreshHUD();
 }
 function checkGame(dt){
@@ -373,12 +583,12 @@ function checkGame(dt){
     if((b.pos.y<0.5&&!b.base)||b.up<0.6){gameOver();return;}
   }
   let calm=true;
-  const lt=waiting?0.05:0.2, at=waiting?0.12:0.5;
-  for(const b of blocks){if(b.rb.isSleeping())continue;if(b.vel.length()>lt||b.ang.length()>at){calm=false;break;}}
-  settled=(calm&&(!held||held.locked))?settled+dt:0;
+  const lt=0.2, at=0.5;
+  for(const b of blocks){if(b===active&&active.parked)continue;if(b.rb.isSleeping())continue;if(b.vel.length()>lt||b.ang.length()>at){calm=false;break;}}
+  settled=(calm&&!held)?settled+dt:0;
 }
 function gameOver(){
-  state='over';dropHold();net.overUntil=performance.now()+6000;
+  state='over';dropHold();clearPlacing();freezeTower(false);net.overUntil=performance.now()+6000;
   if(online){send({t:'over',snap:takeSnapshot()});refreshHUD();return;}
   refreshHUD();
   showOverlay('¡Se cayó la torre!',players[turn]+' tumbó la torre. ¿Revancha?','Jugar otra vez',{np:1,names:1});
@@ -408,7 +618,7 @@ function applySnapshot(a){
     refresh(b);});
   syncMeshes();
 }
-function resetTurnVars(){dropHold();active=null;settled=0;autoEnd=false;waiting=false;placedT=0;waitT=0;endT=0;for(const b of blocks)b.rb.setGravityScale(1,true);}
+function resetTurnVars(){dropHold();clearPlacing();freezeTower(false);if(active)active.parked=false;active=null;settled=0;autoEnd=false;placedT=0;endT=0;for(const b of blocks)b.rb.setGravityScale(1,true);}
 function joinNow(name){
   name=(name||'').trim().slice(0,16);
   if(!name){toast('Escribe tu nombre');return;}
@@ -417,15 +627,15 @@ function joinNow(name){
 function showJoin(){
   ovPhase='join';
   const box=$('names'); box.textContent='';
-  const inp=document.createElement('input'); inp.maxLength=16; inp.placeholder='Tu nombre'; inp.value=net.me.name||'';
+  const inp=document.createElement('input'); inp.className='field'; inp.maxLength=16; inp.placeholder='Tu nombre'; inp.value=net.me.name||'';
   inp.setAttribute('aria-label','Tu nombre'); inp.onkeydown=ev=>{if(ev.key==='Enter')$('go').click();}; box.appendChild(inp);
-  showOverlay('Jenga online','Sala abierta: entra con tu nombre y juega cuando quieras. El turno pasa entre quienes estén conectados.','Entrar a la sala',{names:1});
+  showOverlay('Entra a la sala','Escribe tu nombre y juega cuando quieras. El turno pasa entre quienes estén conectados.','Entrar a la sala',{names:1,local:1});
   setTimeout(()=>inp.focus(),50);
 }
 function localMode(){
   if(localDecided||online)return; localDecided=true; ovPhase='local';
   document.querySelectorAll('#settings label').forEach(l=>l.hidden=false); $('bSet').hidden=false;
-  drawNames(); showOverlay('Jenga','Modo local (sin servidor de sala): mismo dispositivo, por turnos.','Empezar',{np:1,names:1});
+  drawNames(); showOverlay('Jenga','Modo local: uno o varios jugadores por turnos en este mismo dispositivo.','Empezar',{np:1,names:1});
 }
 function connect(){
   if(location.protocol!=='http:'&&location.protocol!=='https:'){localMode();return;}
@@ -454,23 +664,39 @@ function onNet(m){
     if(ovPhase==='join'||ovPhase==='reconnect'){ovPhase=null;$('overlay').hidden=true;}
   }
   else if(m.t==='room')onRoom(m);
+  else if(m.t==='notice')toast(m.text);
+  else if(m.t==='err')toast(m.msg);
   else if(m.t==='live'){if(!simulating()&&Array.isArray(m.b)&&m.b.length===blocks.length*7){net.target=m.b;net.heldIdx=Number.isInteger(m.h)?m.h:-1;}}
 }
 function renderLobby(){
   const m=net.room; if(!m||m.state!=='lobby')return;
   ovPhase='lobby';
   const list=$('lobbyList'); list.textContent='';
-  const on=m.players.filter(p=>p.online);
-  for(const p of on){
-    const el=document.createElement('span'); el.className='chip'+(p.id===m.adminId?' on':'');
-    el.textContent=(p.id===m.adminId?'★ ':'')+p.name+(p.id===net.me.id?' (tú)':''); list.appendChild(el);
+  const admin=m.adminId===net.me.id, on=m.players.filter(p=>p.online).length, can=on>=2;
+  for(const p of m.players){
+    const li=document.createElement('li');
+    li.className='plr'+(p.online?'':' off')+(p.id===net.me.id?' is-me':'');
+    const nm=document.createElement('span'); nm.className='plr-name'; nm.textContent=p.name; li.appendChild(nm);
+    const tag=(t,c)=>{const s=document.createElement('span'); s.className='tag'+(c?' '+c:''); s.textContent=t; li.appendChild(s);};
+    if(p.id===m.adminId)tag('admin','admin');
+    if(p.id===net.me.id)tag('tú');
+    if(!p.online)tag('desconectado');
+    if(admin&&p.online&&p.id!==net.me.id){
+      const b=document.createElement('button'); b.className='small'; b.textContent='Hacer admin';
+      b.setAttribute('aria-label','Pasar el admin a '+p.name);
+      b.onclick=()=>send({t:'transfer',to:p.id});
+      li.appendChild(b);
+    }
+    list.appendChild(li);
   }
-  const admin=m.adminId===net.me.id, can=on.length>=2;
+  const adminOn=m.players.some(p=>p.id===m.adminId&&p.online);
   let msg=m.loser?`${m.loser} tumbó la torre. `:'';
-  msg+=can?(admin?'Ya son suficientes: empieza cuando todos estén listos.':`Esperando a que ${nameOf(m.adminId)} (admin) empiece la partida.`)
-          :'Esperando más jugadores: se necesitan al menos 2 conectados. Comparte el link.';
-  showOverlay('Convocatoria',msg,admin?'Empezar partida':'',{list:1});
+  if(admin)msg+=can?'Ya son suficientes: empieza cuando todos estén listos.':'Hacen falta al menos 2 jugadores conectados. Comparte el link.';
+  else if(!adminOn)msg+=`${nameOf(m.adminId)} (admin) se desconectó. Si no vuelve pronto, el rol pasa a otra persona.`;
+  else msg+=`Esperando a ${nameOf(m.adminId)} (admin) para empezar la partida.`;
+  showOverlay('Convocatoria',msg,admin?'Empezar partida':'',{list:1,local:1});
   $('go').disabled=!can;
+  if(document.activeElement!==$('rnInput'))$('rnInput').value=net.me.name||'';
 }
 function onRoom(m){
   const prev=net.room; net.room=m;
@@ -547,30 +773,33 @@ function statusText(){
       return net.heldIdx>=0?`${curName()} está sacando un bloque… observa.`:`Turno de ${curName()}. Observa cómo juega.`;
     }
   } else if(state!=='play')return 'Elige jugadores para empezar.';
-  if(waiting&&held&&held.locked)return 'Bloque fuera y en tu mano. Esperando a que la torre se estabilice para colocarlo arriba…';
   if(held&&!held.locked&&held.speed>1.2)return '¡Muy brusco! Estás sacudiendo la torre: mueve más despacio.';
   if(held&&held.mid&&!held.blocked&&held.effort>0.85)return '¡Se atora! Estás forzando el bloque: suelta presión o muévelo más lento.';
   if(held&&held.mid)return held.blocked?'Todavía no sobresale por ese extremo: empújalo desde el otro lado hasta que sobresalga y luego jálalo de ahí.':'Bloque del medio: empuja desde un extremo; cuando sobresalga por el otro lado, agarra ese extremo y jala.';
-  if(held)return 'Arrastra el bloque en cualquier dirección (arriba, abajo, adelante, atrás). Cuando esté totalmente afuera se coloca arriba solo.';
+  if(active&&active.parked&&!placing)return 'La torre se está moviendo: espera a que se quede quieta para colocar el bloque.';
+  if(placing)return 'Mueve el bloque sobre la torre y suéltalo sobre el contorno dorado de una casilla.';
+  if(held)return 'Desliza el bloque hacia afuera. Cuando esté totalmente fuera, muévelo sobre la torre.';
   if(!active)return `Turno de ${curName()}: toca un bloque (no de los niveles superiores) y sácalo sin tumbar la torre. Los del medio: empújalos y luego jala.`;
-  if(waiting)return 'Bloque fuera. Esperando a que la torre se estabilice antes de colocarlo…';
   if(!onTop(active))return 'Sigue jalando el bloque hasta sacarlo del todo, o devuélvelo empujando.';
-  return autoEnd?'Colocado. Esperando a que la torre se quede quieta…':(settled>0.8?'Bloque colocado. Pulsa «Terminar turno».':'Esperando a que la torre se quede quieta…');
+  return autoEnd?'¡Colocado! Esperando a que la torre se quede quieta para pasar el turno…':'Colocando el bloque…';
 }
 function showOverlay(title,msg,btn,opts){
-  opts=opts||{}; $('go').disabled=false; $('lobbyList').hidden=!opts.list;
+  opts=opts||{}; $('go').disabled=false;
   $('ovTitle').textContent=title;$('ovMsg').textContent=msg;$('go').textContent=btn||'';
-  $('go').hidden=!btn;$('npLabel').hidden=!opts.np;$('names').hidden=!opts.names;$('overlay').hidden=false;
+  $('go').hidden=!btn;$('npLabel').hidden=!opts.np;$('names').hidden=!opts.names;
+  $('lobbyBox').hidden=!opts.list;$('card').classList.toggle('lobby',!!opts.list);
+  $('goLocal').hidden=!opts.local;
+  $('overlay').hidden=false;
 }
 function drawNames(){
   const n=+$('np').value,box=$('names'),old=[...box.querySelectorAll('input')].map(i=>i.value);
   box.innerHTML='';
-  for(let i=0;i<n;i++){const inp=document.createElement('input');inp.maxLength=16;inp.value=old[i]||players[i]||('Jugador '+(i+1));inp.setAttribute('aria-label','Nombre del jugador '+(i+1));box.appendChild(inp);}
+  for(let i=0;i<n;i++){const inp=document.createElement('input');inp.className='field';inp.maxLength=16;inp.value=old[i]||players[i]||('Jugador '+(i+1));inp.setAttribute('aria-label','Nombre del jugador '+(i+1));box.appendChild(inp);}
 }
 $('np').onchange=drawNames;
 function localGo(){
   players=[...$('names').querySelectorAll('input')].map((i,k)=>i.value.trim()||('Jugador '+(k+1)));
-  turn=0;active=null;dropHold();settled=0;autoEnd=false;waiting=false;placedT=0;
+  turn=0;active=null;dropHold();clearPlacing();freezeTower(false);settled=0;autoEnd=false;placedT=0;
   buildTower();presettle();state='play';ovPhase=null;$('overlay').hidden=true;refreshHUD();toast('Empieza '+players[0]);
 }
 $('go').onclick=()=>{
@@ -581,6 +810,15 @@ $('go').onclick=()=>{
   }
   localGo();
 };
+/* jugar solo en este dispositivo, aunque haya servidor: se desconecta de la sala y se usa el modo local */
+function goLocal(){
+  if(!online)return;
+  const w=net.ws; net.ws=null; online=false; net.joined=false; net.room=null; net.target=null;
+  if(w){w.onclose=null;w.onmessage=null;try{w.close();}catch(e){}}
+  localDecided=false; $('bReset').textContent='Reiniciar partida';
+  localMode();
+}
+$('goLocal').onclick=goLocal;
 drawNames(); buildTower(); refreshHUD();
 
 /* bucle */
@@ -589,36 +827,24 @@ function frame(t){
   const dt=Math.min(0.05,(t-last)/1000); last=t;
   const sim=simulating();
   if(sim){
+    stepGlide(dt); updatePlacing(dt);
     acc+=dt;
     let n=0; while(acc>=DT&&n<6){applyHold();world.step();acc-=DT;n++;} if(n===6)acc=0;
     for(const b of blocks)refresh(b);
     if(held){const sp=held.d.distanceTo(held.dPrev)/Math.max(dt,0.001);held.age+=dt;held.speed=held.speed*0.7+sp*0.3;held.dPrev.copy(held.d);
-      // moverse brusco sacude la torre: cuanto más rápido pase de ~1.2 u/s, más se estremecen los bloques cercanos
-      const ex=Math.max(0,held.speed-1.2);
-      if(ex>0&&held.age>0.35&&!held.locked&&state==='play'){
-        const lv=lvlOf(held.block), k=0.06*params.diff*ex*(1+0.5*ex);
-        for(const b of blocks){
-          if(b===held.block||!inTowerZone(b)||Math.abs(lvlOf(b)-lv)>3)continue;
-          b.rb.applyImpulse({x:(Math.random()-0.5)*k,y:(Math.random()-0.2)*k*0.4,z:(Math.random()-0.5)*k},true);
-        }
-      }
+      // la pieza que se saca no empuja a las demás: mientras se sostiene no tiene colisiones (ver grab)
     }
     if(held&&!held.locked&&state==='play'&&isOut(held.block)){
-      if(held.speed>1.5){const lv=lvlOf(held.block),k=0.12*params.diff*(held.speed-1.2);
-        for(const b of blocks){if(b===held.block||!inTowerZone(b)||Math.abs(lvlOf(b)-lv)>3)continue;b.rb.applyImpulse({x:(Math.random()-0.5)*k,y:(Math.random()-0.2)*k*0.4,z:(Math.random()-0.5)*k},true);}}
-      held.locked=true;waiting=true;settled=0;}
-    checkGame(dt); syncMeshes();
+      park();}
     if(placedT>0){placedT-=dt;if(placedT<=0&&active)active.rb.setGravityScale(1,true);}
-    setDamp(waiting&&state==='play');
-    waitT=waiting?waitT+dt:0; endT=autoEnd?endT+dt:0;
-    if(waiting&&state==='play'&&active&&(!held||held.locked)&&(settled>1.0||waitT>6)){waiting=false;autoPlace();}
-    if(autoEnd&&state==='play'&&active&&!held&&(settled>0.9||endT>4)&&onTop(active))endTurn();
+    checkGame(dt); syncMeshes();
+    endT=autoEnd?endT+dt:0;
+    if(autoEnd&&state==='play'&&active&&!held&&!active.glide&&((settled>0.5&&onTop(active))||endT>6))endTurn();
     netLive(t);
   } else { acc=0; if(online)spectate(); }
   for(const b of blocks){ if(b!==hover&&!(held&&held.block===b)) b.mesh.material.emissive.setHex(0); }
   if(held)held.block.mesh.material.emissive.setHex(0x4a3210);
   else if(online&&!sim&&net.heldIdx>=0&&blocks[net.heldIdx])blocks[net.heldIdx].mesh.material.emissive.setHex(0x4a3210);
-  $('bEnd').disabled=!(sim&&state==='play'&&active&&!held&&settled>0.8&&onTop(active));
   const st=statusText(); if(st!==lastStatus){$('status').textContent=st;lastStatus=st;}
   updateCamera(); renderer.render(scene,camera); requestAnimationFrame(frame);
 }
