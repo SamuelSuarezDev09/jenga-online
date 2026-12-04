@@ -50,6 +50,8 @@ function save() {
 
 const isOnline = id => clients.has(id);
 const onlineCount = () => players.filter(p => isOnline(p.id)).length;
+// reacciones con emoji (lista fija: el servidor no reenvía nada que no esté aquí)
+const EMOJIS = ['👏', '😂', '😱', '😡', '🎉', '👀', '😬', '🔥'];
 const nameOf = id => { const p = players.find(x => x.id === id); return p ? p.name : null; };
 
 /* El admin conserva el rol mientras está conectado o en gracia; si se va de verdad,
@@ -155,6 +157,11 @@ function onMessage(c, text) {
     const roster = players.filter(p => isOnline(p.id)).map(p => p.id);
     const v = G.ver + 1; G = fresh(); G.ver = v; G.state = 'play'; G.roster = roster;
     G.turnId = roster[Math.floor(Math.random() * roster.length)]; broadcast();
+  } else if (m.t === 'emo') {                         // reacción con emoji: la ve toda la sala
+    if (!EMOJIS.includes(m.e)) return;
+    const now = Date.now(); if (c.lastEmo && now - c.lastEmo < 800) return; c.lastEmo = now;
+    const out = JSON.stringify({ t: 'emo', e: m.e, from: nameOf(c.id) || 'Alguien' });
+    for (const o of clients.values()) o.send(out);
   } else if (m.t === 'abort') {                        // el admin cancela la partida en curso
     if (G.state !== 'play' || c.id !== adminId) return;
     toLobby(null); broadcast();
