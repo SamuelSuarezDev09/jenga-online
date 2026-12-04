@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jenga online</title>
+<style>
+[hidden]{display:none!important}
+:root{--bg:#1b1511;--panel:rgba(30,22,17,.84);--ink:#f3e7d6;--muted:#b9a58d;--accent:#e0a14a;--bad:#e5584a;--ok:#7fc77a;--line:rgba(255,255,255,.1)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.panel{background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:14px;padding:.6rem .8rem}
+button,select,input{font:inherit;color:var(--ink)}
+button{background:#3a2c20;border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 .8rem;cursor:pointer}
+button:hover:not(:disabled){background:#4b3926}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#2a1a08;border-color:transparent;font-weight:600}
+button.primary:hover:not(:disabled){background:#efb35c}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<style>
+#top{position:fixed;top:10px;left:10px;right:10px;max-width:560px;display:flex;flex-direction:column;gap:.45rem;pointer-events:none}
+#players{display:flex;flex-wrap:wrap;gap:.4rem}
+.chip{padding:.2rem .65rem;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:.9rem}
+.chip.off{opacity:.45}
+#lobbyList{display:flex;flex-wrap:wrap;gap:.4rem}
+button:disabled{cursor:not-allowed}
+.chip.on{background:var(--accent);color:#2a1a08;border-color:transparent;font-weight:600}
+#status{font-size:.95rem;line-height:1.35}
+#bar{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center;width:calc(100% - 20px);max-width:720px}
+#settings{position:fixed;left:50%;bottom:calc(10px + 4.6rem);transform:translateX(-50%);width:calc(100% - 20px);max-width:420px;display:grid;gap:.6rem}
+#settings[hidden]{display:none}
+#settings label{display:grid;grid-template-columns:7.5rem 1fr 3rem;align-items:center;gap:.5rem;font-size:.9rem;color:var(--muted)}
+#settings input[type=range]{width:100%}
+#toast{position:fixed;left:50%;top:38%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.6rem 1rem;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
+#toast.show{opacity:1}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,10,7,.6);padding:1rem}
+#overlay[hidden]{display:none}
+.card{width:100%;max-width:380px;display:grid;gap:.8rem}
+.card h1{margin:0;font-size:1.7rem}
+.card p{margin:0;color:var(--muted)}
+.card input,.card select{background:#2a2018;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;width:100%}
+#names{display:grid;gap:.4rem}
+#err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:2rem;text-align:center}
+</style>
+<div id="top"><div id="players" class="panel" style="padding:.4rem .5rem"></div><div id="status" class="panel"></div></div>
+<div id="settings" class="panel" hidden>
+  <label>Fricción <input id="sFric" type="range" min="0.05" max="0.8" step="0.01" value="0.4"><span id="vFric">0.40</span></label>
+  <label>Fuerza de agarre <input id="sForce" type="range" min="5" max="45" step="1" value="14"><span id="vForce">14</span></label>
+  <label>Pulso (dificultad) <input id="sDiff" type="range" min="0" max="1" step="0.05" value="0.6"><span id="vDiff">0.60</span></label>
+  <button id="bReset">Reiniciar partida</button>
+</div>
+<div id="bar" class="panel">
+  <button id="bEnd" disabled>Terminar turno</button>
+  <button id="bCamL" aria-label="Girar cámara a la izquierda">◀</button>
+  <button id="bCamR" aria-label="Girar cámara a la derecha">▶</button>
+  <button id="bSet" aria-label="Ajustes">⚙</button>
+</div>
+<div id="toast"></div>
+<div id="overlay"><div class="panel card">
+  <h1 id="ovTitle">Jenga</h1>
+  <p id="ovMsg">Conectando con la sala…</p>
+  <div id="lobbyList"></div>
+  <label id="npLabel">Jugadores <select id="np"><option>2</option><option>3</option><option>4</option></select></label>
+  <div id="names"></div>
+  <button id="go" class="primary">Empezar</button>
+</div></div>
+<div id="err" class="panel"><div>No se pudo cargar el motor 3D o el de física (Rapier) desde internet. Revisa la conexión y recarga la página.</div></div>
+
+<script type="module">
+const $=id=>document.getElementById(id);
+let THREE,RAPIER;
+try{
+  const [T,R]=await Promise.all([
+    import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'),
+    import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.12.0/rapier.es.js')
+  ]);
+  THREE=T; RAPIER=R.default||R; await RAPIER.init();
+}catch(e){ console.error(e); $('err').style.display='flex'; throw e; }
+
+/* ---------- constantes y parámetros ajustables ---------- */
+const LEN=3, WID=1, HGT=0.6, LEVELS=18, GAP=0.002, G=30, DT=1/120;
+const params={friction:0.4, force:14, diff:0.6};
+const K=300, C=30, KR=90, CR=22;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+let rng=Math.random;                        // con semilla compartida, todos construyen los mismos bloques           // resorte lineal y de orientación del agarre (masa de cada bloque = 1)
+
+/* ---------- escena ---------- */
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x1b1511);
+const camera=new THREE.PerspectiveCamera(40,1,0.1,200);
+const cam={az:0.7,pol:1.05,r:26,target:new THREE.Vector3(0,5,0)};
+function updateCamera(){
+  const s=Math.sin(cam.pol);
+  camera.position.set(cam.target.x+cam.r*s*Math.sin(cam.az),cam.target.y+cam.r*Math.cos(cam.pol),cam.target.z+cam.r*s*Math.cos(cam.az));
+  camera.lookAt(cam.target);
+}
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+addEventListener('resize',resize); resize();
+
+scene.add(new THREE.HemisphereLight(0xfff1dc,0x3a2a1e,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,1.7); sun.position.set(9,20,7); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:14,bottom:-6,near:1,far:60}); sun.shadow.bias=-0.0004;
+scene.add(sun);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:0x4a3626,roughness:0.9}));
+floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+
+function woodTexture(){
+  const c=document.createElement('canvas'); c.width=256; c.height=64; const g=c.getContext('2d');
+  g.fillStyle='#c99a5b'; g.fillRect(0,0,256,64);
+  for(let i=0;i<46;i++){ g.strokeStyle=`rgba(${90+Math.random()*40|0},${55+Math.random()*30|0},25,${0.08+Math.random()*0.16})`; g.lineWidth=0.6+Math.random()*1.8; const y=Math.random()*64; g.beginPath(); g.moveTo(0,y); g.bezierCurveTo(80,y+Math.random()*4-2,170,y+Math.random()*4-2,256,y+Math.random()*3-1.5); g.stroke(); }
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+const wood=woodTexture();
+
+/* ---------- física (Rapier) ---------- */
+const world=new RAPIER.World({x:0,y:-G,z:0});
+world.timestep=DT;
+try{world.integrationParameters.numSolverIterations=10;}catch(e){}
+const groundCol=world.createCollider(RAPIER.ColliderDesc.cuboid(60,0.5,60).setTranslation(0,-0.5,0).setFriction(0.8).setRestitution(0));
+
+const blocks=[];
+const geo=new THREE.BoxGeometry(LEN,HGT-GAP,WID-0.01);
+const Y=new THREE.Vector3(0,1,0);
+function refresh(b){
+  const t=b.rb.translation(),r=b.rb.rotation(),v=b.rb.linvel(),w=b.rb.angvel();
+  b.pos.set(t.x,t.y,t.z); b.q.set(r.x,r.y,r.z,r.w); b.vel.set(v.x,v.y,v.z); b.ang.set(w.x,w.y,w.z);
+  b.up=1-2*(r.x*r.x+r.z*r.z);
+}
+function makeBlock(level,i){
+  const alongX=level%2===0, off=(i-1)*WID, y=HGT/2+level*HGT;
+  // como en la realidad, ningún bloque es idéntico: pequeñas diferencias de tamaño y de agarre entre bloques
+  const lf=1-rng()*0.012, hf=1-rng()*0.035, wf=1-rng()*0.035, fmul=0.65+rng()*0.9;
+  const hx=LEN/2*lf, hy=(HGT-GAP)/2*hf, hz=(WID-0.01)/2*wf;
+  const rb=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+    .setTranslation(alongX?0:off,y,alongX?off:0)
+    .setRotation(alongX?{x:0,y:0,z:0,w:1}:{x:0,y:Math.SQRT1_2,z:0,w:Math.SQRT1_2})
+    .setLinearDamping(0.05).setAngularDamping(0.4));
+  const col=world.createCollider(RAPIER.ColliderDesc.cuboid(hx,hy,hz).setFriction(params.friction*fmul).setRestitution(0).setDensity(1/(8*hx*hy*hz)),rb);
+  const m=new THREE.MeshStandardMaterial({map:wood,roughness:0.75,color:new THREE.Color().setHSL(0.09+rng()*0.02,0.45+rng()*0.1,0.62+rng()*0.12)});
+  const mesh=new THREE.Mesh(geo,m); mesh.scale.set(lf,hf,wf); mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
+  const b={rb,col,mesh,fmul,base:level===0,mid:i===1,pos:new THREE.Vector3(),q:new THREE.Quaternion(),vel:new THREE.Vector3(),ang:new THREE.Vector3(),up:1,start:null};
+  mesh.userData.block=b; blocks.push(b); refresh(b); return b;
+}
+function buildTower(seed){
+  rng=seed==null?Math.random:mulberry32(seed);
+  for(const b of blocks){world.removeRigidBody(b.rb);scene.remove(b.mesh);b.mesh.material.dispose();}
+  blocks.length=0; damped=false;
+  for(let l=0;l<LEVELS;l++)for(let i=0;i<3;i++)makeBlock(l,i);
+  syncMeshes();
+}
+function presettle(){
+  for(const b of blocks){b.rb.setLinearDamping(3);b.rb.setAngularDamping(5);}
+  for(let i=0;i<360;i++)world.step();
+  for(const b of blocks){b.rb.setLinearDamping(0.05);b.rb.setAngularDamping(0.4);b.rb.setLinvel({x:0,y:0,z:0},true);b.rb.setAngvel({x:0,y:0,z:0},true);refresh(b);}
+  syncMeshes();
+}
+let damped=false;
+function setDamp(on){
+  if(on===damped)return; damped=on;
+  for(const b of blocks){b.rb.setLinearDamping(on?3:0.05);b.rb.setAngularDamping(on?5:0.4);}
+}
+function syncMeshes(){for(const b of blocks){b.mesh.position.copy(b.pos);b.mesh.quaternion.copy(b.q);}}
+
+/* ---------- juego ---------- */
+let players=['Jugador 1','Jugador 2'], turn=0, state='setup';
+let online=false, ovPhase=null, localDecided=false;
+let active=null, held=null, settled=0, hover=null, autoEnd=false, waiting=false, waitT=0, endT=0, lastEvt=null;
+const lvlOf=b=>Math.round((b.pos.y-HGT/2)/HGT);
+const inTowerZone=b=>b.pos.y>0.2&&Math.abs(b.pos.x)<2.8&&Math.abs(b.pos.z)<2.8;
+const bbox=new THREE.Box3();
+function isOut(b){bbox.setFromObject(b.mesh);const m=1.52;return bbox.min.x>m||bbox.max.x<-m||bbox.min.z>m||bbox.max.z<-m;}
+
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2200);}
+
+function canGrab(b){
+  if(online&&net.room&&net.room.state==='lobby') return 'La partida aún no empieza.';
+  if(online&&!simulating()) return 'No es tu turno.';
+  if(state!=='play') return 'La partida no está en curso.';
+  if(b===active) return true;
+  if(active&&active.start&&active.pos.distanceTo(active.start)>1.8) return 'Ya sacaste un bloque: espera a que se coloque arriba.';
+  if(!inTowerZone(b)) return 'Ese bloque ya no está en la torre.';
+  const tower=blocks.filter(x=>x!==active&&inTowerZone(x));
+  let top=-1; for(const x of tower) top=Math.max(top,lvlOf(x));
+  const count=tower.filter(x=>lvlOf(x)===top).length;
+  const limit=count>=3?top:top-1;
+  if(lvlOf(b)>=limit) return 'No se puede sacar de los niveles superiores.';
+  return true;
+}
+
+/* entrada */
+const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
+function setNdc(e){const r=canvas.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);}
+function pick(e){setNdc(e);ray.setFromCamera(ndc,camera);const h=ray.intersectObjects(blocks.map(b=>b.mesh),false);return h[0]||null;}
+const pointers=new Map(); let mode=null, pinchPrev=0;
+
+function dropHold(){
+  if(held){held.block.rb.resetForces(true);held.block.rb.resetTorques(true);held=null;}
+  mode=null;
+}
+/* Agarre libre: el bloque sigue al cursor en un plano paralelo a la pantalla (sube/baja y avanza/retrocede). */
+function updateTarget(e){
+  setNdc(e);ray.setFromCamera(ndc,camera);const hit=new THREE.Vector3();
+  if(!held.locked&&held.mid&&ray.ray.intersectPlane(held.plane,hit)){
+    // Bloque del medio: solo se mueve a lo largo de su eje. Empujar siempre; jalar solo por un extremo que ya sobresale.
+    const m=held.mid; let T=m.disp0+hit.sub(held.g0).dot(m.axis);
+    T=Math.max(-(LEN+1.5),Math.min(LEN+1.5,T));
+    const pullOK=m.disp0*m.e>=0.5, lim=Math.max(m.disp0*m.e,0);
+    held.blocked=false;
+    if(!pullOK&&T*m.e>lim){T=lim*m.e;held.blocked=true;}
+    const t=T-m.disp0; held.d.set(m.axis.x*t,0,m.axis.z*t);
+  } else if(!held.locked&&!held.mid&&ray.ray.intersectPlane(held.plane,hit)){
+    const d=hit.sub(held.g0), L=LEN+4;
+    d.set(Math.max(-L,Math.min(L,d.x)),Math.max(-L,Math.min(L,d.y)),Math.max(-L,Math.min(L,d.z)));
+    d.y=Math.min(0.05,Math.max(d.y*0.3,0.35-held.center0.y));
+    held.d.copy(d);
+  }
+}
+function grab(hit,e){
+  const b=hit.object.userData.block;
+  if(b!==active){active=b;b.start=b.pos.clone();settled=0;}
+  const n=new THREE.Vector3(); camera.getWorldDirection(n);
+  let plane=new THREE.Plane().setFromNormalAndCoplanarPoint(n,hit.point), g0=hit.point.clone(), mid=null;
+  if(b.mid){
+    const axis=new THREE.Vector3(1,0,0).applyQuaternion(b.q); axis.y=0; axis.normalize();
+    const lp=hit.point.clone().sub(b.pos).applyQuaternion(b.q.clone().invert()), endSign=lp.x>=0?1:-1;
+    const lv=lvlOf(b), mates=blocks.filter(x=>x!==b&&inTowerZone(x)&&Math.abs(lvlOf(x)-lv)===1);
+    const cAx=mates.length?mates.reduce((a,x)=>a+x.pos.dot(axis),0)/mates.length:0;
+    plane=new THREE.Plane(new THREE.Vector3(0,1,0),-hit.point.y);
+    setNdc(e);ray.setFromCamera(ndc,camera);
+    const gg=new THREE.Vector3(); if(ray.ray.intersectPlane(plane,gg))g0=gg;
+    mid={axis,e:endSign,disp0:b.pos.dot(axis)-cAx};
+  }
+  held={block:b,plane,g0,mid,blocked:false,d:new THREE.Vector3(),dPrev:new THREE.Vector3(),speed:0,center0:b.pos.clone(),q0:b.q.clone(),
+    effort:0,age:0,anchor0:hit.point.clone(),anchorLocal:hit.point.clone().sub(b.pos).applyQuaternion(b.q.clone().invert()),ph:[Math.random()*6.28,Math.random()*6.28,Math.random()*6.28,Math.random()*6.28]};
+
+  lastEvt=e; autoEnd=false; waiting=false; b.rb.wakeUp();
+}
+
+canvas.addEventListener('pointerdown',e=>{
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===2){dropHold();mode='pinch';const [a,b]=[...pointers.values()];pinchPrev=Math.hypot(a.x-b.x,a.y-b.y);return;}
+  const hit=pick(e);
+  if(hit){
+    const ok=canGrab(hit.object.userData.block);
+    if(ok===true){mode='drag';grab(hit,e);return;}
+    toast(ok);
+  }
+  mode='orbit';
+});
+canvas.addEventListener('pointermove',e=>{
+  lastEvt=e; const p=pointers.get(e.pointerId);
+  if(!p){ // hover
+    const h=state==='play'?pick(e):null; const nb=h?h.object.userData.block:null;
+    if(nb!==hover){ if(hover)hover.mesh.material.emissive.setHex(0);hover=nb; }
+    canvas.style.cursor=nb?(canGrab(nb)===true?'grab':'not-allowed'):'default';
+    if(nb&&canGrab(nb)===true) nb.mesh.material.emissive.setHex(0x2a1c08);
+    return;
+  }
+  const dx=e.clientX-p.x,dy=e.clientY-p.y; p.x=e.clientX;p.y=e.clientY;
+  if(mode==='pinch'&&pointers.size===2){const [a,b]=[...pointers.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinchPrev)cam.r=Math.max(12,Math.min(40,cam.r*pinchPrev/d));pinchPrev=d;}
+  else if(mode==='orbit'){cam.az-=dx*0.007;cam.pol=Math.max(0.3,Math.min(1.5,cam.pol-dy*0.006));}
+  else if(mode==='drag'&&held){updateTarget(e);}
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if(pointers.size===0){
+    if(held&&held.locked)mode=null; else dropHold();
+  }
+  else if(pointers.size<2&&mode==='pinch'){mode=null;}
+}
+canvas.addEventListener('pointerup',endPointer); canvas.addEventListener('pointercancel',endPointer);
+canvas.addEventListener('wheel',e=>{e.preventDefault();cam.r=Math.max(12,Math.min(40,cam.r*(1+e.deltaY*0.001)));},{passive:false});
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT')return;
+  if(e.key==='ArrowLeft')cam.az+=0.25; else if(e.key==='ArrowRight')cam.az-=0.25;
+});
+$('bCamL').onclick=()=>cam.az+=0.4; $('bCamR').onclick=()=>cam.az-=0.4;
+$('bSet').onclick=()=>{$('settings').hidden=!$('settings').hidden;};
+$('bEnd').onclick=endTurn;
+$('sFric').oninput=e=>{params.friction=+e.target.value;for(const b of blocks)b.col.setFriction(params.friction*b.fmul);$('vFric').textContent=params.friction.toFixed(2);};
+$('sDiff').oninput=e=>{params.diff=+e.target.value;$('vDiff').textContent=params.diff.toFixed(2);};
+$('sForce').oninput=e=>{params.force=+e.target.value;$('vForce').textContent=e.target.value;};
+$('bReset').onclick=()=>{
+  const bt=$('bReset');
+  if(online){
+    if(!bt.dataset.arm){bt.dataset.arm='1';bt.dataset.orig=bt.textContent;bt.textContent='¿Seguro? Toca otra vez';setTimeout(()=>{if(bt.dataset.arm){delete bt.dataset.arm;bt.textContent=bt.dataset.orig;}},3000);return;}
+    delete bt.dataset.arm;bt.textContent=bt.dataset.orig;$('settings').hidden=true;send({t:'abort'});return;
+  }
+  $('settings').hidden=true;state='setup';dropHold();ovPhase='local';drawNames();showOverlay('Jenga','Nueva partida: elige jugadores.','Empezar',{np:1,names:1});
+};
+
+/* agarre: resorte amortiguado con fuerza limitada + control de orientación (se aplica antes de cada paso) */
+function applyHold(){
+  if(!held) return;
+  const rb=held.block.rb, t=rb.translation(), v=rb.linvel(), w=rb.angvel(), rr=rb.rotation();
+  const q=new THREE.Quaternion(rr.x,rr.y,rr.z,rr.w);
+  // el agarre se aplica en el punto exacto donde tocaste: si jalas descentrado, el bloque se tuerce
+  const r=held.anchorLocal.clone().applyQuaternion(q);
+  const ap=new THREE.Vector3(t.x+r.x,t.y+r.y,t.z+r.z);
+  const va=new THREE.Vector3(v.x,v.y,v.z).add(new THREE.Vector3(w.x,w.y,w.z).cross(r));
+  // temblor de pulso: crece con la dificultad y con la velocidad del movimiento
+  const T=performance.now()/1000, ph=held.ph, A=held.locked?0:params.diff*(0.012+0.05*Math.min(held.speed,5))*Math.min(1,held.age/0.6);
+  const tr=new THREE.Vector3(A*(Math.sin(T*9.1+ph[0])+0.6*Math.sin(T*17.3+ph[1])),0.4*A*Math.sin(T*11+ph[2]),A*(Math.sin(T*8.3+ph[3])+0.6*Math.sin(T*15.7+ph[0])));
+  const a0=held.anchor0, d=held.d;
+  const F=new THREE.Vector3(a0.x+d.x+tr.x-ap.x,a0.y+d.y+tr.y-ap.y,a0.z+d.z+tr.z-ap.z).multiplyScalar(K).sub(va.multiplyScalar(C*(1-0.35*params.diff)));
+  const fm=params.force*G; held.effort=held.effort*0.9+0.1*Math.min(1,F.length()/fm); if(F.length()>fm)F.setLength(fm);
+  const kr=KR*(1-0.65*params.diff);
+  const qe=held.q0.clone().multiply(q.clone().invert()), s=qe.w<0?-1:1;
+  const tau=new THREE.Vector3(qe.x*s,qe.y*s,qe.z*s).multiplyScalar(2*kr).sub(new THREE.Vector3(w.x,w.y,w.z).multiplyScalar(CR*0.8));
+  if(tau.length()>200)tau.setLength(200);
+  rb.resetForces(true); rb.resetTorques(true);
+  rb.addForceAtPoint({x:F.x,y:F.y,z:F.z},{x:ap.x,y:ap.y,z:ap.z},true); rb.addTorque({x:tau.x,y:tau.y,z:tau.z},true);
+}
+
+/* turnos y reglas */
+function onTop(b){
+  if(!inTowerZone(b))return false;
+  let m=0; for(const x of blocks){if(x!==b&&inTowerZone(x))m=Math.max(m,x.pos.y);}
+  return b.pos.y>m-0.15;
+}
+let placedT=0;
+function autoPlace(){
+  if(!active)return;
+  dropHold();
+  const others=blocks.filter(x=>x!==active&&inTowerZone(x));
+  let top=0; for(const x of others) top=Math.max(top,lvlOf(x));
+  const row=others.filter(x=>lvlOf(x)===top);
+  const full=row.length>=3;
+  let level=full?top+1:top, alongX=level%2===0;
+  // centro real de la torre (los bloques pueden haberse movido un poco al sacar uno)
+  const ref=others.filter(x=>lvlOf(x)===(full?top:top-1));
+  const cx=ref.length?ref.reduce((a,x)=>a+x.pos.x,0)/ref.length:0, cz=ref.length?ref.reduce((a,x)=>a+x.pos.z,0)/ref.length:0;
+  const used=full?[]:row.map(x=>(alongX?x.pos.z-cz:x.pos.x-cx));
+  let off=[0,-1,1].find(o=>!used.some(u=>Math.abs(u-o*WID)<0.5)); if(off===undefined)off=0;
+  // altura: justo encima de lo más alto que haya en esa zona, para que nunca se meta dentro de otro bloque
+  const below=others.filter(x=>Math.abs(x.pos.x-(alongX?cx:cx+off*WID))<2.2&&Math.abs(x.pos.z-(alongX?cz+off*WID:cz))<2.2);
+  let topY=0; for(const x of below) topY=Math.max(topY,x.pos.y+(lvlOf(x)<level?HGT:0));
+  const y=Math.max(HGT/2+level*HGT, topY-(full?0:0))+0.05;
+  const rb=active.rb;
+  rb.setTranslation({x:alongX?cx:cx+off*WID,y:y,z:alongX?cz+off*WID:cz},true);
+  rb.setRotation(alongX?{x:0,y:0,z:0,w:1}:{x:0,y:Math.SQRT1_2,z:0,w:Math.SQRT1_2},true);
+  rb.setLinvel({x:0,y:0,z:0},true); rb.setAngvel({x:0,y:0,z:0},true);
+  rb.setGravityScale(0.2,true); placedT=0.9;   // cae despacio para no golpear la torre
+  refresh(active); settled=0; autoEnd=true;
+}
+function endTurn(){
+  if(online){
+    if(!simulating())return;
+    send({t:'end',snap:takeSnapshot()}); net.ending=true;
+    if(active)active.rb.setGravityScale(1,true);
+    dropHold();active=null;autoEnd=false;waiting=false;placedT=0;settled=0;
+    return;
+  }
+  if(active)active.rb.setGravityScale(1,true);
+  placedT=0;autoEnd=false;waiting=false;active=null;settled=0;turn=(turn+1)%players.length;
+  toast('Turno de '+players[turn]);refreshHUD();
+}
+function checkGame(dt){
+  if(state!=='play')return;
+  for(const b of blocks){
+    if(b===active)continue;
+    if((b.pos.y<0.5&&!b.base)||b.up<0.6){gameOver();return;}
+  }
+  let calm=true;
+  const lt=waiting?0.05:0.2, at=waiting?0.12:0.5;
+  for(const b of blocks){if(b.rb.isSleeping())continue;if(b.vel.length()>lt||b.ang.length()>at){calm=false;break;}}
+  settled=(calm&&(!held||held.locked))?settled+dt:0;
+}
+function gameOver(){
+  state='over';dropHold();net.overUntil=performance.now()+6000;
+  if(online){send({t:'over',snap:takeSnapshot()});refreshHUD();return;}
+  refreshHUD();
+  showOverlay('¡Se cayó la torre!',players[turn]+' tumbó la torre. ¿Revancha?','Jugar otra vez',{np:1,names:1});
+}
+
+/* ---------- red: sala abierta ---------- */
+const net={ws:null,me:{id:null,name:''},room:null,joined:false,ending:false,target:null,heldIdx:-1,lastSend:0,overUntil:0};
+try{net.me.id=localStorage.getItem('jenga-id')||null;net.me.name=localStorage.getItem('jenga-name')||'';}catch(e){}
+const simulating=()=>{
+  if(!online)return true;
+  if(!net.joined||net.ending||!net.room)return false;
+  const m=net.room; if(m.turnId!==net.me.id)return false;
+  if(m.state==='play')return (m.roster||[]).includes(net.me.id);
+  return m.state==='lobby'&&performance.now()<net.overUntil;   // el que perdió sigue mostrando la caída unos segundos
+};
+function send(o){if(net.ws&&net.ws.readyState===1)net.ws.send(JSON.stringify(o));}
+const r4=x=>Math.round(x*1e4)/1e4, r5=x=>Math.round(x*1e5)/1e5;
+function takeSnapshot(){
+  const a=[]; for(const b of blocks)a.push(r4(b.pos.x),r4(b.pos.y),r4(b.pos.z),r5(b.q.x),r5(b.q.y),r5(b.q.z),r5(b.q.w)); return a;
+}
+function applySnapshot(a){
+  if(!Array.isArray(a)||a.length!==blocks.length*7)return;
+  blocks.forEach((b,i)=>{const o=i*7;
+    b.rb.setTranslation({x:a[o],y:a[o+1],z:a[o+2]},true);
+    b.rb.setRotation({x:a[o+3],y:a[o+4],z:a[o+5],w:a[o+6]},true);
+    b.rb.setLinvel({x:0,y:0,z:0},true);b.rb.setAngvel({x:0,y:0,z:0},true);b.rb.setGravityScale(1,true);
+    refresh(b);});
+  syncMeshes();
+}
+function resetTurnVars(){dropHold();active=null;settled=0;autoEnd=false;waiting=false;placedT=0;waitT=0;endT=0;for(const b of blocks)b.rb.setGravityScale(1,true);}
+function joinNow(name){
+  name=(name||'').trim().slice(0,16);
+  if(!name){toast('Escribe tu nombre');return;}
+  net.me.name=name; send({t:'hello',id:net.me.id,name});
+}
+function showJoin(){
+  ovPhase='join';
+  const box=$('names'); box.textContent='';
+  const inp=document.createElement('input'); inp.maxLength=16; inp.placeholder='Tu nombre'; inp.value=net.me.name||'';
+  inp.setAttribute('aria-label','Tu nombre'); inp.onkeydown=ev=>{if(ev.key==='Enter')$('go').click();}; box.appendChild(inp);
+  showOverlay('Jenga online','Sala abierta: entra con tu nombre y juega cuando quieras. El turno pasa entre quienes estén conectados.','Entrar a la sala',{names:1});
+  setTimeout(()=>inp.focus(),50);
+}
+function localMode(){
+  if(localDecided||online)return; localDecided=true; ovPhase='local';
+  document.querySelectorAll('#settings label').forEach(l=>l.hidden=false); $('bSet').hidden=false;
+  drawNames(); showOverlay('Jenga','Modo local (sin servidor de sala): mismo dispositivo, por turnos.','Empezar',{np:1,names:1});
+}
+function connect(){
+  if(location.protocol!=='http:'&&location.protocol!=='https:'){localMode();return;}
+  let ws; try{ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');}catch(e){localMode();return;}
+  net.ws=ws;
+  const fail=setTimeout(()=>{if(!online&&ws.readyState!==1){try{ws.close();}catch(e){}localMode();}},4000);
+  ws.onopen=()=>{
+    clearTimeout(fail); online=true; localDecided=true;
+    document.querySelectorAll('#settings label').forEach(l=>l.hidden=true);   // los ajustes son iguales para todos
+    $('bReset').textContent='Cancelar partida y volver a la convocatoria'; $('bSet').hidden=true;
+    if(net.me.name){ovPhase='reconnect';showOverlay('Jenga online','Entrando a la sala…','');joinNow(net.me.name);}
+    else showJoin();
+  };
+  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}onNet(m);};
+  ws.onclose=()=>{
+    clearTimeout(fail);
+    if(online){net.joined=false;ovPhase='reconnect';showOverlay('Reconectando…','Se perdió la conexión con la sala. Reintentando…','');setTimeout(connect,2000);}
+    else localMode();
+  };
+  ws.onerror=()=>{};
+}
+function onNet(m){
+  if(m.t==='welcome'){
+    net.me.id=m.id;net.me.name=m.name;net.joined=true;
+    try{localStorage.setItem('jenga-id',m.id);localStorage.setItem('jenga-name',m.name);}catch(e){}
+    if(ovPhase==='join'||ovPhase==='reconnect'){ovPhase=null;$('overlay').hidden=true;}
+  }
+  else if(m.t==='room')onRoom(m);
+  else if(m.t==='live'){if(!simulating()&&Array.isArray(m.b)&&m.b.length===blocks.length*7){net.target=m.b;net.heldIdx=Number.isInteger(m.h)?m.h:-1;}}
+}
+function renderLobby(){
+  const m=net.room; if(!m||m.state!=='lobby')return;
+  ovPhase='lobby';
+  const list=$('lobbyList'); list.textContent='';
+  const on=m.players.filter(p=>p.online);
+  for(const p of on){
+    const el=document.createElement('span'); el.className='chip'+(p.id===m.adminId?' on':'');
+    el.textContent=(p.id===m.adminId?'★ ':'')+p.name+(p.id===net.me.id?' (tú)':''); list.appendChild(el);
+  }
+  const admin=m.adminId===net.me.id, can=on.length>=2;
+  let msg=m.loser?`${m.loser} tumbó la torre. `:'';
+  msg+=can?(admin?'Ya son suficientes: empieza cuando todos estén listos.':`Esperando a que ${nameOf(m.adminId)} (admin) empiece la partida.`)
+          :'Esperando más jugadores: se necesitan al menos 2 conectados. Comparte el link.';
+  showOverlay('Convocatoria',msg,admin?'Empezar partida':'',{list:1});
+  $('go').disabled=!can;
+}
+function onRoom(m){
+  const prev=net.room; net.room=m;
+  const seedChanged=!prev||prev.seed!==m.seed, verChanged=!prev||prev.ver!==m.ver;
+  const myTurn=m.turnId===net.me.id, inRoster=(m.roster||[]).includes(net.me.id);
+  if(verChanged)net.ending=false;
+  $('bSet').hidden=!(m.adminId===net.me.id&&m.state==='play'); if($('bSet').hidden)$('settings').hidden=true;
+  if(seedChanged||blocks.length!==54){
+    buildTower(m.seed);resetTurnVars();net.target=null;net.heldIdx=-1;
+    if(m.snapshot&&m.state!=='play')applySnapshot(m.snapshot);       // quien llega a la convocatoria ve cómo quedó la torre
+  }
+  if(m.state==='lobby'){
+    const justEnded=!!prev&&prev.state==='play';
+    state='lobby';
+    if(justEnded){
+      dropHold(); toast(m.loser?`¡${m.loser} tumbó la torre!`:'Partida cancelada');
+      net.lobbyHold=true; clearTimeout(net.lobbyT);
+      net.lobbyT=setTimeout(()=>{net.lobbyHold=false;renderLobby();},m.loser?4000:0);   // unos segundos para ver caer la torre
+    }
+    if(!net.lobbyHold)renderLobby();
+    refreshHUD();return;
+  }
+  if(ovPhase==='lobby'||ovPhase==='join'||ovPhase==='reconnect'){ovPhase=null;$('overlay').hidden=true;}
+  net.lobbyHold=false; clearTimeout(net.lobbyT);
+  state='play';
+  if(verChanged){
+    resetTurnVars();net.target=null;net.heldIdx=-1;
+    if(m.snapshot)applySnapshot(m.snapshot);
+    else if(myTurn&&inRoster){presettle();send({t:'init',snap:takeSnapshot()});}
+    if(myTurn&&inRoster&&prev&&(prev.turnId!==m.turnId||prev.state!=='play'))toast('Es tu turno');
+  }
+  refreshHUD();
+}
+const _v=new THREE.Vector3(), _q=new THREE.Quaternion();
+function spectate(){
+  const T=net.target; if(!T)return;
+  for(let i=0;i<blocks.length;i++){
+    const b=blocks[i],o=i*7;
+    _v.set(T[o],T[o+1],T[o+2]); b.mesh.position.lerp(_v,0.4);
+    _q.set(T[o+3],T[o+4],T[o+5],T[o+6]); b.mesh.quaternion.slerp(_q,0.4);
+    b.pos.copy(b.mesh.position); b.q.copy(b.mesh.quaternion);
+  }
+}
+function netLive(t){
+  if(!online||t-net.lastSend<50)return;
+  if(state==='play'||t<net.overUntil){
+    net.lastSend=t;
+    send({t:'live',b:takeSnapshot(),h:held?blocks.indexOf(held.block):(active?blocks.indexOf(active):-1)});
+  }
+}
+
+/* interfaz */
+let lastStatus='';
+function refreshHUD(){
+  const box=$('players'); box.textContent='';
+  const list=(online&&net.room)
+    ? net.room.players.map(p=>({n:p.name,on:p.id===net.room.turnId,off:!p.online,me:p.id===net.me.id,spec:net.room.state==='play'&&!(net.room.roster||[]).includes(p.id)}))
+    : players.map((n,k)=>({n,on:k===turn,off:false,me:false}));
+  for(const p of list){
+    const el=document.createElement('span');
+    el.className='chip'+(p.on&&state==='play'?' on':'')+(p.off||p.spec?' off':'');
+    el.textContent=p.n+(p.me?' (tú)':'')+(p.spec?' · mira':'')+(p.off?' · fuera':'');
+    box.appendChild(el);
+  }
+}
+const nameOf=id=>{const p=net.room&&net.room.players.find(x=>x.id===id);return p?p.name:'…';};
+const curName=()=>online?nameOf(net.room&&net.room.turnId):players[turn];
+function statusText(){
+  if(online){
+    if(!net.joined||!net.room)return 'Conectando con la sala…';
+    if(net.room.state==='lobby')return 'Convocatoria abierta: esperando a que el admin empiece la partida.';
+    if(!simulating()){
+      if(!(net.room.roster||[]).includes(net.me.id))return `Partida en curso: miras como espectador y entras en la próxima convocatoria. Turno de ${curName()}.`;
+      return net.heldIdx>=0?`${curName()} está sacando un bloque… observa.`:`Turno de ${curName()}. Observa cómo juega.`;
+    }
+  } else if(state!=='play')return 'Elige jugadores para empezar.';
+  if(waiting&&held&&held.locked)return 'Bloque fuera y en tu mano. Esperando a que la torre se estabilice para colocarlo arriba…';
+  if(held&&!held.locked&&held.speed>1.2)return '¡Muy brusco! Estás sacudiendo la torre: mueve más despacio.';
+  if(held&&held.mid&&!held.blocked&&held.effort>0.85)return '¡Se atora! Estás forzando el bloque: suelta presión o muévelo más lento.';
+  if(held&&held.mid)return held.blocked?'Todavía no sobresale por ese extremo: empújalo desde el otro lado hasta que sobresalga y luego jálalo de ahí.':'Bloque del medio: empuja desde un extremo; cuando sobresalga por el otro lado, agarra ese extremo y jala.';
+  if(held)return 'Arrastra el bloque en cualquier dirección (arriba, abajo, adelante, atrás). Cuando esté totalmente afuera se coloca arriba solo.';
+  if(!active)return `Turno de ${curName()}: toca un bloque (no de los niveles superiores) y sácalo sin tumbar la torre. Los del medio: empújalos y luego jala.`;
+  if(waiting)return 'Bloque fuera. Esperando a que la torre se estabilice antes de colocarlo…';
+  if(!onTop(active))return 'Sigue jalando el bloque hasta sacarlo del todo, o devuélvelo empujando.';
+  return autoEnd?'Colocado. Esperando a que la torre se quede quieta…':(settled>0.8?'Bloque colocado. Pulsa «Terminar turno».':'Esperando a que la torre se quede quieta…');
+}
+function showOverlay(title,msg,btn,opts){
+  opts=opts||{}; $('go').disabled=false; $('lobbyList').hidden=!opts.list;
+  $('ovTitle').textContent=title;$('ovMsg').textContent=msg;$('go').textContent=btn||'';
+  $('go').hidden=!btn;$('npLabel').hidden=!opts.np;$('names').hidden=!opts.names;$('overlay').hidden=false;
+}
+function drawNames(){
+  const n=+$('np').value,box=$('names'),old=[...box.querySelectorAll('input')].map(i=>i.value);
+  box.innerHTML='';
+  for(let i=0;i<n;i++){const inp=document.createElement('input');inp.maxLength=16;inp.value=old[i]||players[i]||('Jugador '+(i+1));inp.setAttribute('aria-label','Nombre del jugador '+(i+1));box.appendChild(inp);}
+}
+$('np').onchange=drawNames;
+function localGo(){
+  players=[...$('names').querySelectorAll('input')].map((i,k)=>i.value.trim()||('Jugador '+(k+1)));
+  turn=0;active=null;dropHold();settled=0;autoEnd=false;waiting=false;placedT=0;
+  buildTower();presettle();state='play';ovPhase=null;$('overlay').hidden=true;refreshHUD();toast('Empieza '+players[0]);
+}
+$('go').onclick=()=>{
+  if(online){
+    if(ovPhase==='join'){const v=$('names').querySelector('input');joinNow(v?v.value:'');}
+    else if(ovPhase==='lobby'){send({t:'start'});}
+    return;
+  }
+  localGo();
+};
+drawNames(); buildTower(); refreshHUD();
+
+/* bucle */
+let last=performance.now(), acc=0;
+function frame(t){
+  const dt=Math.min(0.05,(t-last)/1000); last=t;
+  const sim=simulating();
+  if(sim){
+    acc+=dt;
+    let n=0; while(acc>=DT&&n<6){applyHold();world.step();acc-=DT;n++;} if(n===6)acc=0;
+    for(const b of blocks)refresh(b);
+    if(held){const sp=held.d.distanceTo(held.dPrev)/Math.max(dt,0.001);held.age+=dt;held.speed=held.speed*0.7+sp*0.3;held.dPrev.copy(held.d);
+      // moverse brusco sacude la torre: cuanto más rápido pase de ~1.2 u/s, más se estremecen los bloques cercanos
+      const ex=Math.max(0,held.speed-1.2);
+      if(ex>0&&held.age>0.35&&!held.locked&&state==='play'){
+        const lv=lvlOf(held.block), k=0.06*params.diff*ex*(1+0.5*ex);
+        for(const b of blocks){
+          if(b===held.block||!inTowerZone(b)||Math.abs(lvlOf(b)-lv)>3)continue;
+          b.rb.applyImpulse({x:(Math.random()-0.5)*k,y:(Math.random()-0.2)*k*0.4,z:(Math.random()-0.5)*k},true);
+        }
+      }
+    }
+    if(held&&!held.locked&&state==='play'&&isOut(held.block)){
+      if(held.speed>1.5){const lv=lvlOf(held.block),k=0.12*params.diff*(held.speed-1.2);
+        for(const b of blocks){if(b===held.block||!inTowerZone(b)||Math.abs(lvlOf(b)-lv)>3)continue;b.rb.applyImpulse({x:(Math.random()-0.5)*k,y:(Math.random()-0.2)*k*0.4,z:(Math.random()-0.5)*k},true);}}
+      held.locked=true;waiting=true;settled=0;}
+    checkGame(dt); syncMeshes();
+    if(placedT>0){placedT-=dt;if(placedT<=0&&active)active.rb.setGravityScale(1,true);}
+    setDamp(waiting&&state==='play');
+    waitT=waiting?waitT+dt:0; endT=autoEnd?endT+dt:0;
+    if(waiting&&state==='play'&&active&&(!held||held.locked)&&(settled>1.0||waitT>6)){waiting=false;autoPlace();}
+    if(autoEnd&&state==='play'&&active&&!held&&(settled>0.9||endT>4)&&onTop(active))endTurn();
+    netLive(t);
+  } else { acc=0; if(online)spectate(); }
+  for(const b of blocks){ if(b!==hover&&!(held&&held.block===b)) b.mesh.material.emissive.setHex(0); }
+  if(held)held.block.mesh.material.emissive.setHex(0x4a3210);
+  else if(online&&!sim&&net.heldIdx>=0&&blocks[net.heldIdx])blocks[net.heldIdx].mesh.material.emissive.setHex(0x4a3210);
+  $('bEnd').disabled=!(sim&&state==='play'&&active&&!held&&settled>0.8&&onTop(active));
+  const st=statusText(); if(st!==lastStatus){$('status').textContent=st;lastStatus=st;}
+  updateCamera(); renderer.render(scene,camera); requestAnimationFrame(frame);
+}
+showOverlay('Jenga','Conectando con la sala…','');
+requestAnimationFrame(frame);
+connect();
+</script>
+</body>
+</html>
