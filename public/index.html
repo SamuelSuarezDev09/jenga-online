@@ -12,7 +12,8 @@
 [hidden]{display:none!important}
 :root{--bg:#1d140e;--panel:rgba(43,29,19,.88);--ink:#f7ecdb;--muted:#c9b193;--honey:#e9a94b;--honey-hi:#f5c272;--line:rgba(255,226,180,.14);--shadow:0 14px 40px rgba(0,0,0,.45);--display:"Alfa Slab One",Georgia,"Times New Roman",serif;--body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-y;overscroll-behavior:none}
+input,textarea{-webkit-user-select:text;user-select:text}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 button,select,input{font:inherit;color:var(--ink)}
@@ -291,22 +292,23 @@ const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
 function setNdc(e){const r=canvas.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);}
 function pick(e){setNdc(e);ray.setFromCamera(ndc,camera);const h=ray.intersectObjects(blocks.map(b=>b.mesh),false);return h[0]||null;}
 const pointers=new Map(); let mode=null, pinchPrev=0;
+// en táctil: un toque sobre una pieza la agarra solo si el dedo se queda quieto; si se mueve antes, es giro de cámara
+let pend=null; const PEND_MS=150;
+function clearPend(){if(pend){clearTimeout(pend.t);pend=null;}}
 
-const PULL_FRIC=0.35;   // fricción de la pieza que se saca mientras sigue dentro de la torre (1 = normal)
 function dropHold(){
-  if(held){held.block.rb.resetForces(true);held.block.rb.resetTorques(true);held.block.col.setCollisionGroups(0xffffffff);held.block.col.setFriction(params.friction*held.block.fmul);held=null;}
+  if(held){held.block.rb.resetForces(true);held.block.rb.resetTorques(true);held.block.col.setCollisionGroups(0xffffffff);held=null;}
   mode=null;
 }
 /* Agarre libre: el bloque sigue al cursor en un plano paralelo a la pantalla (sube/baja y avanza/retrocede). */
 function updateTarget(e){
   setNdc(e);ray.setFromCamera(ndc,camera);const hit=new THREE.Vector3();
   if(!held.locked&&held.mid&&ray.ray.intersectPlane(held.plane,hit)){
-    // Bloque del medio: solo se mueve a lo largo de su eje. Empujar siempre; jalar solo por un extremo que ya sobresale.
+    // Bloque del medio: solo se mueve a lo largo de su eje, en los dos sentidos.
     const m=held.mid; let T=m.disp0+hit.sub(held.g0).dot(m.axis);
     T=Math.max(-(LEN+1.5),Math.min(LEN+1.5,T));
-    const pullOK=m.disp0*m.e>=0.5, lim=Math.max(m.disp0*m.e,0);
+    // se puede empujar y jalar en los dos sentidos del eje (dentro de los límites de arriba)
     held.blocked=false;
-    if(!pullOK&&T*m.e>lim){T=lim*m.e;held.blocked=true;}
     const t=T-m.disp0; held.d.set(m.axis.x*t,0,m.axis.z*t);
   } else if(!held.locked&&!held.mid&&ray.ray.intersectPlane(held.plane,hit)){
     const d=hit.sub(held.g0), L=LEN+4;
@@ -336,13 +338,20 @@ function grab(hit,e){
   lastEvt=e; autoEnd=false; b.rb.wakeUp();}
 
 canvas.addEventListener('pointerdown',e=>{
+  // un segundo contacto justo encima de un toque pendiente no es un segundo dedo: se ignora
+  if(pend&&e.pointerType==='touch'&&Math.hypot(e.clientX-pend.x,e.clientY-pend.y)<40)return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pointers.size===2){dropHold();mode='pinch';const [a,b]=[...pointers.values()];pinchPrev=Math.hypot(a.x-b.x,a.y-b.y);return;}
+  if(pointers.size===2){clearPend();dropHold();mode='pinch';const [a,b]=[...pointers.values()];pinchPrev=Math.hypot(a.x-b.x,a.y-b.y);return;}
   if(active&&active.parked){mode='place';return;}
   const hit=pick(e);
   if(hit){
     const ok=canGrab(hit.object.userData.block);
+    if(ok===true&&e.pointerType==='touch'){
+      const id=e.pointerId;
+      pend={hit,id,e,x:e.clientX,y:e.clientY,t:setTimeout(()=>{ if(pend&&pend.id===id&&pointers.has(id)){ const q=pend; pend=null; mode='drag'; grab(q.hit,q.e); } },PEND_MS)};
+      mode='pending'; return;
+    }
     if(ok===true){mode='drag';grab(hit,e);return;}
     toast(ok);
   }
@@ -357,6 +366,10 @@ canvas.addEventListener('pointermove',e=>{
     if(nb&&canGrab(nb)===true) nb.mesh.material.emissive.setHex(0x2a1c08);
     return;
   }
+  if(mode==='pending'&&pend&&pend.id===e.pointerId){
+    if(Math.hypot(e.clientX-pend.x,e.clientY-pend.y)>10){ clearPend(); mode='orbit'; }
+    else { p.x=e.clientX; p.y=e.clientY; return; }
+  }
   const dx=e.clientX-p.x,dy=e.clientY-p.y; p.x=e.clientX;p.y=e.clientY;
   if(mode==='pinch'&&pointers.size===2){const [a,b]=[...pointers.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinchPrev)cam.r=Math.max(12,Math.min(40,cam.r*pinchPrev/d));pinchPrev=d;}
   else if(mode==='orbit'){cam.az-=dx*0.007;cam.pol=Math.max(0.3,Math.min(1.5,cam.pol-dy*0.006));}
@@ -365,6 +378,7 @@ canvas.addEventListener('pointermove',e=>{
 });
 function endPointer(e){
   pointers.delete(e.pointerId);
+  if(pend&&pend.id===e.pointerId)clearPend();
   if(pointers.size===0){
     if(placing){mode=null;commitPlacing();}
     else if(held&&held.locked)mode=null; else dropHold();
@@ -372,6 +386,7 @@ function endPointer(e){
   else if(pointers.size<2&&mode==='pinch'){mode=null;}
 }
 canvas.addEventListener('pointerup',endPointer); canvas.addEventListener('pointercancel',endPointer);
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{e.preventDefault();cam.r=Math.max(12,Math.min(40,cam.r*(1+e.deltaY*0.001)));},{passive:false});
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT')return;
@@ -412,11 +427,6 @@ function applyHold(){
   const tr=new THREE.Vector3(A*(Math.sin(T*9.1+ph[0])+0.6*Math.sin(T*17.3+ph[1])),0.4*A*Math.sin(T*11+ph[2]),A*(Math.sin(T*8.3+ph[3])+0.6*Math.sin(T*15.7+ph[0])));
   const a0=held.anchor0, d=held.d;
   const F=new THREE.Vector3(a0.x+d.x+tr.x-ap.x,a0.y+d.y+tr.y-ap.y,a0.z+d.z+tr.z-ap.z).multiplyScalar(K).sub(va.multiplyScalar(C*(1-0.35*params.diff)));
-  // dentro de la torre el agarre no empuja en vertical (no sube ni baja la torre) y la pieza roza menos a sus vecinas
-  const inT=!held.locked&&!isOut(held.block);
-  if(inT)F.y=0;
-  const fr=params.friction*held.block.fmul*(inT?PULL_FRIC:1);
-  if(held.fr!==fr){held.block.col.setFriction(fr);held.fr=fr;}
   const fm=params.force*G; held.effort=held.effort*0.9+0.1*Math.min(1,F.length()/fm); if(F.length()>fm)F.setLength(fm);
   const kr=KR*(1-0.65*params.diff);
   const qe=held.q0.clone().multiply(q.clone().invert()), s=qe.w<0?-1:1;
