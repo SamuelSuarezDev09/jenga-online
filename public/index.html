@@ -92,6 +92,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #settings input[type=range]{width:100%;accent-color:var(--honey)}
 #settings #bReset{width:100%}
 
+#emoBar{position:fixed;right:max(8px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.15rem;max-width:46vw;padding:.3rem;z-index:10}
+#emoBar button{font-size:1.2rem;min-width:40px;min-height:40px;background:none;border:0;border-radius:10px;cursor:pointer;touch-action:manipulation}
+#emoBar button:active{background:rgba(255,255,255,.08)}
+#emoFly{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}
+.fly{position:absolute;bottom:22%;transform:translateX(-50%);text-align:center;font-size:2.4rem;animation:flyUp 2.3s ease-out forwards}
+.fly small{display:block;font-size:.68rem;color:var(--ink);background:rgba(0,0,0,.35);border-radius:8px;padding:0 .35rem;margin-top:.1rem;white-space:nowrap}
+@keyframes flyUp{0%{opacity:0;transform:translate(-50%,20px) scale(.6)}15%{opacity:1;transform:translate(-50%,0) scale(1.1)}100%{opacity:0;transform:translate(-50%,-180px) scale(1)}}
 #toast{position:fixed;left:50%;top:40%;transform:translateX(-50%) translateY(6px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:.6rem 1rem;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:88%;text-align:center;box-shadow:var(--shadow)}
 #toast.show{opacity:1;transform:translateX(-50%)}
 #err{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:2rem;text-align:center}
@@ -114,6 +121,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <button class="icon" id="bCamR" aria-label="Girar cámara a la derecha">▶</button>
   <button class="icon" id="bSet" aria-label="Ajustes" hidden>⚙</button>
 </div>
+<div id="emoBar" class="panel" hidden></div>
+<div id="emoFly" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <div id="overlay"><div class="card" id="card">
@@ -338,6 +347,7 @@ function grab(hit,e){
   lastEvt=e; autoEnd=false; b.rb.wakeUp();}
 
 canvas.addEventListener('pointerdown',e=>{
+  ensureAudio();
   // un segundo contacto justo encima de un toque pendiente no es un segundo dedo: se ignora
   if(pend&&e.pointerType==='touch'&&Math.hypot(e.clientX-pend.x,e.clientY-pend.y)<40)return;
   canvas.setPointerCapture(e.pointerId);
@@ -496,6 +506,7 @@ function pickSlot(){
   placing.idx=best;
 }
 function beginPlacing(){
+  playPlaced();
   const cands=slotCands(), topY=Math.max(...cands.map(c=>c.sy));
   const n=new THREE.Vector3(); camera.getWorldDirection(n);
   const plane=new THREE.Plane().setFromNormalAndCoplanarPoint(n,active.pos.clone());
@@ -586,6 +597,62 @@ function endTurn(){
   placedT=0;autoEnd=false;active=null;settled=0;turn=(turn+1)%players.length;
   toast('Turno de '+players[turn]);refreshHUD();
 }
+/* sonido: pulsaciones de la torre. Se aceleran y suben de fuerza cuanto más inclinada o cerca de caer está.
+   La pieza que tienes agarrada no cuenta, para que el sonido de sacarla no se confunda con el de la torre. */
+let actx=null, noiseBuf=null, pulsePh=0, pulseLvl=0;
+function ensureAudio(){
+  if(!actx){
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return null;
+    actx=new AC();
+    const len=Math.floor(actx.sampleRate*0.08); noiseBuf=actx.createBuffer(1,len,actx.sampleRate);
+    const d=noiseBuf.getChannelData(0); for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3);
+  }
+  if(actx.state==='suspended')actx.resume();
+  return actx;
+}
+// nivel de torre: 0 quieta, 1 a punto de caer (inclinación de la pieza o velocidad de la torre)
+function towerLevel(){
+  if(placing||state!=='play')return 0;
+  let lvl=0;
+  for(const b of blocks){
+    if(b===active)continue;
+    const tilt=Math.max(0,Math.min(1,(1-b.up)/0.4));   // b.up: 1 recta, 0.6 = se cae
+    const mv=Math.max(0,Math.min(1,(b.vel.length()-0.1)/0.9));
+    lvl=Math.max(lvl,tilt,mv);
+  }
+  return lvl;
+}
+// golpe corto de madera
+function knock(t,g){
+  const src=actx.createBufferSource(); src.buffer=noiseBuf;
+  const bp=actx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=180+120*g; bp.Q.value=2;
+  const gn=actx.createGain(); gn.gain.setValueAtTime(g,t); gn.gain.exponentialRampToValueAtTime(0.0001,t+0.08);
+  src.connect(bp); bp.connect(gn); gn.connect(actx.destination);
+  src.start(t); src.stop(t+0.09);
+}
+function updateSound(dt){
+  if(!actx)return;
+  pulseLvl+=(towerLevel()-pulseLvl)*Math.min(1,dt*4);
+  const lv=pulseLvl;
+  if(lv<0.04){pulsePh=0;return;}
+  const rate=0.8+7*lv*lv;            // pulsaciones por segundo: de 0.8 (leve) a 8 (a punto de caer)
+  const amp=0.08+0.32*lv;            // y más fuertes
+  pulsePh+=dt*rate;
+  if(pulsePh>=1){ pulsePh-=Math.floor(pulsePh); knock(actx.currentTime,amp*(0.85+0.3*Math.random())); }
+}
+// acorde corto al pasar a colocar la pieza
+function playPlaced(){
+  if(!ensureAudio())return;
+  const t=actx.currentTime;
+  [[659.25,0],[987.77,0.09]].forEach(([f,dt0])=>{
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type='sine'; o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t+dt0); g.gain.exponentialRampToValueAtTime(0.2,t+dt0+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dt0+0.5);
+    o.connect(g); g.connect(actx.destination); o.start(t+dt0); o.stop(t+dt0+0.55);
+  });
+}
+
 function checkGame(dt){
   if(state!=='play')return;
   for(const b of blocks){
@@ -667,13 +734,66 @@ function connect(){
   };
   ws.onerror=()=>{};
 }
+// ---------- reacciones con emoji (online): visibles para todos, con un sonido corto por cada una ----------
+const EMOJIS=['👏','😂','😱','😡','🎉','👀','😬','🔥'];
+let emoMuted=false, lastEmoSent=0;
+function buildEmoBar(){
+  const bar=$('emoBar'); bar.innerHTML='';
+  for(const e of EMOJIS){const b=document.createElement('button'); b.textContent=e; b.setAttribute('aria-label','Enviar '+e); b.onclick=()=>sendEmo(e); bar.appendChild(b);}
+  const m=document.createElement('button'); m.textContent=emoMuted?'🔇':'🔊'; m.setAttribute('aria-label','Silenciar sonidos de reacciones');
+  m.onclick=()=>{emoMuted=!emoMuted; m.textContent=emoMuted?'🔇':'🔊';}; bar.appendChild(m);
+}
+function updateEmoBar(){ const bar=$('emoBar'); if(!bar.children.length)buildEmoBar(); bar.hidden=!(online&&net.joined); }
+function sendEmo(e){
+  if(!online||!net.joined)return;
+  const now=performance.now(); if(now-lastEmoSent<800)return; lastEmoSent=now;
+  send({t:'emo',e});
+}
+function tone(f0,f1,t0,dur,type,vol){
+  const o=actx.createOscillator(), g=actx.createGain(); o.type=type;
+  o.frequency.setValueAtTime(f0,t0); o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t0+dur);
+  g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.015); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0+dur+0.02);
+}
+function burst(t0,dur,freq,vol){
+  const src=actx.createBufferSource(); src.buffer=noiseBuf;
+  const bp=actx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=freq; bp.Q.value=1.5;
+  const g=actx.createGain(); g.gain.setValueAtTime(vol,t0); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  src.connect(bp); bp.connect(g); g.connect(actx.destination); src.start(t0); src.stop(t0+dur+0.02);
+}
+// sonido propio de cada reacción
+function playEmo(e){
+  if(emoMuted||!ensureAudio())return;
+  const t=actx.currentTime;
+  switch(e){
+    case '👏': [0,0.13,0.26].forEach(d=>burst(t+d,0.05,1800,0.5)); break;
+    case '😂': [0,0.14,0.28,0.42].forEach(d=>tone(520,330,t+d,0.11,'triangle',0.22)); break;
+    case '😱': tone(500,1400,t,0.6,'sawtooth',0.12); break;
+    case '😡': tone(170,150,t,0.6,'square',0.12); break;
+    case '🎉': [523,659,784,1047].forEach((f,k)=>tone(f,f,t+k*0.075,0.14,'sine',0.25)); break;
+    case '👀': tone(900,1200,t,0.12,'sine',0.25); tone(900,1200,t+0.16,0.12,'sine',0.25); break;
+    case '😬': tone(560,240,t,0.7,'triangle',0.2); break;
+    case '🔥': for(let k=0;k<14;k++)burst(t+Math.random()*0.5,0.04,2500+Math.random()*2000,0.35); break;
+  }
+}
+function showEmo(from,e){
+  const layer=$('emoFly'); if(!layer)return;
+  const d=document.createElement('div'); d.className='fly';
+  d.style.left=(15+Math.random()*70)+'%';
+  d.textContent=e;
+  const n=document.createElement('small'); n.textContent=String(from||'Alguien'); d.appendChild(n);
+  layer.appendChild(d); setTimeout(()=>d.remove(),2400);
+  playEmo(e);
+}
 function onNet(m){
+  updateEmoBar();
   if(m.t==='welcome'){
     net.me.id=m.id;net.me.name=m.name;net.joined=true;
     try{localStorage.setItem('jenga-id',m.id);localStorage.setItem('jenga-name',m.name);}catch(e){}
     if(ovPhase==='join'||ovPhase==='reconnect'){ovPhase=null;$('overlay').hidden=true;}
   }
   else if(m.t==='room')onRoom(m);
+  else if(m.t==='emo'){if(EMOJIS.includes(m.e))showEmo(m.from,m.e);}
   else if(m.t==='notice')toast(m.text);
   else if(m.t==='err')toast(m.msg);
   else if(m.t==='live'){if(!simulating()&&Array.isArray(m.b)&&m.b.length===blocks.length*7){net.target=m.b;net.heldIdx=Number.isInteger(m.h)?m.h:-1;}}
@@ -823,7 +943,7 @@ $('go').onclick=()=>{
 /* jugar solo en este dispositivo, aunque haya servidor: se desconecta de la sala y se usa el modo local */
 function goLocal(){
   if(!online)return;
-  const w=net.ws; net.ws=null; online=false; net.joined=false; net.room=null; net.target=null;
+  const w=net.ws; net.ws=null; online=false; net.joined=false; net.room=null; net.target=null; updateEmoBar();
   if(w){w.onclose=null;w.onmessage=null;try{w.close();}catch(e){}}
   localDecided=false; $('bReset').textContent='Reiniciar partida';
   localMode();
@@ -855,6 +975,7 @@ function frame(t){
   for(const b of blocks){ if(b!==hover&&!(held&&held.block===b)) b.mesh.material.emissive.setHex(0); }
   if(held)held.block.mesh.material.emissive.setHex(0x4a3210);
   else if(online&&!sim&&net.heldIdx>=0&&blocks[net.heldIdx])blocks[net.heldIdx].mesh.material.emissive.setHex(0x4a3210);
+  updateSound(dt);
   const st=statusText(); if(st!==lastStatus){$('status').textContent=st;lastStatus=st;}
   updateCamera(); renderer.render(scene,camera); requestAnimationFrame(frame);
 }
